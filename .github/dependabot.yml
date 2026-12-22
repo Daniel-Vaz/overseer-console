@@ -1,0 +1,23 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    # One pull request for all of them: a CI run builds the engines and tests
+    # in three browsers. A major version still gets a pull request of its own.
+    groups:
+      npm:
+        update-types: [minor, patch]
+    ignore:
+      # Stays on the Node version CI uses.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
