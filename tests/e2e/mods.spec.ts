@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { pattern, resurrectionFiles, rpuFiles } from '../mods';
 import { expect, test } from './fixtures';
-import { fakeFallout2Folder, openConsole, pickFolder, writeFolder, zipOf } from './helpers';
+import { fakeFallout2Folder, holdReads, openConsole, pickFolder, writeFolder, zipOf } from './helpers';
 
 /**
  * Mods other than Fallout Et Tu, made up for the tests and laid out as the
@@ -198,4 +198,25 @@ test('says what to hand it instead of an installer, or of an archive it cannot o
   // A mod needs the game it is played on in its deck: only what differs from it is stored.
   await zip.setInputFiles(await zipOf(rpuFiles(), 'rpu_v2.4.34.zip'));
   await expect(page.getByRole('alert')).toContainText('Restoration Project is played on Fallout 2: load Fallout 2 into deck B first.');
+});
+
+test("a mod's menu comes once all it lists is known, so that no entry moves another from under a click", async ({ page }) => {
+  await openConsole(page, 'fo2');
+  await pickFolder(page, await fakeFallout2Folder(true));
+  await loaded(page);
+  await page.goto('#/mods/load');
+  await page.locator('input[accept*="zip"]').setInputFiles(await zipOf(rpuFiles(), 'rpu_v2.4.34.zip'));
+  await expect(page.getByRole('heading', { name: 'Restoration Project' })).toBeVisible({ timeout: 60_000 });
+  await loaded(page);
+  await page.goto('#/mods');
+  await expect(page.getByRole('heading', { name: 'Mod library' })).toBeVisible();
+
+  const letGo = await holdReads(page);
+  await page.goto('#/mods/rpu');
+  await expect(page.getByRole('heading', { name: 'Restoration Project' })).toBeVisible();
+  await expect(page.getByText('CHECKING', { exact: true })).toBeVisible();
+  const entries = page.getByRole('list', { name: 'Restoration Project options' }).locator('.label');
+  await expect(entries).toHaveCount(0);
+  await letGo();
+  await expect(entries).toHaveText(['Begin simulation', 'In deck B', 'Save archives', 'Picture', 'Components', 'Settings', 'Check', 'Add-ons', 'Holodisk', 'About Restoration Project', 'Back'], { ignoreCase: true });
 });

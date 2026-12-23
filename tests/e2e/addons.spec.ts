@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { cassidyHeadFiles, fo2tweaksFiles, musicFiles, partyOrdersFiles, rpuFiles } from '../mods';
 import { expect, test } from './fixtures';
-import { fakeFallout1Folder, fakeFallout2Folder, openConsole, pickFolder, zipOf } from './helpers';
+import { fakeFallout1Folder, fakeFallout2Folder, holdReads, openConsole, pickFolder, zipOf } from './helpers';
 
 /**
  * Add-ons made up for the tests, laid out as the real ones are (see
@@ -292,4 +292,24 @@ test("says on a mod's settings that an add-on laid over it brings its own copy o
   await expect(page.locator('p.alert')).toContainText('Not read while Fo2tweaks 14.7 is on: the game reads its copy of fo2tweaks.ini, on its page.');
   await entry(page, "Fo2tweaks's settings").locator('button').click();
   await expect(page.getByRole('heading', { name: 'Fo2tweaks 14.7' })).toBeVisible();
+});
+
+test("an add-on's menu comes once its settings files are known, so that no entry moves another from under a click", async ({ page }) => {
+  await openConsole(page, 'fo2');
+  await pickFolder(page, await fakeFallout2Folder(true));
+  await loaded(page);
+  await entry(page, 'Add-ons').locator('button').click();
+  await page.locator('input[accept*=".dat"]').setInputFiles(await zipOf(fo2tweaksFiles(), 'fo2tweaks_v14.7.zip'));
+  await loaded(page);
+  await page.goto('#/mods');
+  await expect(entry(page, 'Fo2tweaks')).toBeVisible();
+
+  const letGo = await holdReads(page);
+  await entry(page, 'Fo2tweaks').locator('button').click();
+  await expect(page.getByRole('heading', { name: 'Fo2tweaks' })).toBeVisible();
+  await expect(page.getByText('CHECKING', { exact: true })).toBeVisible();
+  const entries = page.getByRole('list', { name: 'Fo2tweaks options' }).locator('.label');
+  await expect(entries).toHaveCount(0);
+  await letGo();
+  await expect(entries).toHaveText(['Fallout 2', 'Settings', 'Check', 'Holodisk', 'Back'], { ignoreCase: true });
 });

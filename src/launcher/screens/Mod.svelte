@@ -53,13 +53,23 @@
   let view = $state<'main' | 'components' | 'settings' | 'check' | 'addons' | 'holodisk' | 'eject'>('main');
   let addonsView: Addons | undefined = $state();
   let settingsView: IniSettings | undefined = $state();
+  /** Which files are here: another mod's, or this one's loaded again, are others. */
+  const filesHere = $derived(install ? `${game} ${install.importedAt}` : null);
+  /** The files its settings files and its parts were read from. */
+  let settingsOf = $state<string | null>(null);
+  let componentsOf = $state<string | null>(null);
+  /** Both are known: its menu waits for that, as an entry that came later would move the others from under a click. */
+  const looked = $derived(settingsOf === filesHere && componentsOf === filesHere);
   /** How many settings files it brings, and how many of them the player changed. */
   let settingsFiles = $state<{ files: number; changed: number } | null>(null);
 
   async function countSettings(): Promise<void> {
+    const of = filesHere;
     const found = await loadInstall(game).catch(() => null);
     const files = found ? await settingsFilesOf(found.manifest.files, installOpener(found)).catch(() => []) : [];
+    if (of !== filesHere) return;
     settingsFiles = { files: files.length, changed: changedSettings(game).size };
+    settingsOf = of;
   }
 
   $effect(() => {
@@ -119,7 +129,11 @@
 
   /** Reads its parts again: after a change, and once its files are (newly) here. */
   async function lookAtComponents(): Promise<void> {
-    components = await readComponents(game).catch(() => null);
+    const of = filesHere;
+    const read = await readComponents(game).catch(() => null);
+    if (of !== filesHere) return;
+    components = read;
+    componentsOf = of;
   }
 
   $effect(() => {
@@ -517,7 +531,11 @@
         {#if known?.caveat}
           <p class="gap dim prose">{known.caveat}</p>
         {/if}
-        <Menu items={readyItems} label={`${def.title} options`} />
+        {#if looked}
+          <Menu items={readyItems} label={`${def.title} options`} />
+        {:else}
+          <p class="gap">CHECKING<span class="cursor"></span></p>
+        {/if}
       {:else if install === null}
         <dl class="readout gap">
           <dt>Holodisk</dt>

@@ -35,13 +35,19 @@
   /** main: the add-on. settings: its settings files. check: whether its scripts will work. holodisk: its files loaded again, or taken out. eject: asked first. */
   let view = $state<'main' | 'settings' | 'check' | 'holodisk' | 'eject'>('main');
   let settingsView: IniSettings | undefined = $state();
+  /** Which files are here, and the files its settings files were read from: its menu waits until they are the same (see Mod.svelte). */
+  const filesHere = $derived(info ? `${id} ${info.importedAt}` : null);
+  let settingsOf = $state<string | null>(null);
   /** How many settings files it brings, and how many of them the player changed. */
   let settingsFiles = $state<{ files: number; changed: number } | null>(null);
 
   async function countSettings(): Promise<void> {
+    const of = filesHere;
     const install = await loadInstall(id, 'addons').catch(() => null);
     const files = install ? await settingsFilesOf(install.manifest.files, installOpener(install)).catch(() => []) : [];
+    if (of !== filesHere) return;
     settingsFiles = { files: files.length, changed: changedSettings(id).size };
+    settingsOf = of;
   }
 
   $effect(() => {
@@ -316,7 +322,11 @@
         {#if !laidOn.length}
           <p class="gap dim prose">Switch it on for {base.title}, or for one of its mods: it is laid over that when it starts.</p>
         {/if}
-        <Menu items={mainItems} label={`${record.title} options`} />
+        {#if info !== undefined && settingsOf === filesHere}
+          <Menu items={mainItems} label={`${record.title} options`} />
+        {:else}
+          <p class="gap">CHECKING<span class="cursor"></span></p>
+        {/if}
       {/if}
     {/if}
   </div>

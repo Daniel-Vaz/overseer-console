@@ -34,6 +34,20 @@ export async function pickFolder(page: Page, folder: string): Promise<void> {
   }
 }
 
+/** Keeps what the page reads out of its storage from arriving, as a slow disk would, until what this returns is called. */
+export async function holdReads(page: Page): Promise<() => Promise<void>> {
+  await page.evaluate(() => {
+    const host = window as unknown as { letReadsGo: () => void };
+    const held = new Promise<void>((resolve) => (host.letReadsGo = resolve));
+    const read = FileSystemFileHandle.prototype.getFile;
+    FileSystemFileHandle.prototype.getFile = async function (this: FileSystemFileHandle) {
+      await held;
+      return read.call(this);
+    };
+  });
+  return () => page.evaluate(() => (window as unknown as { letReadsGo: () => void }).letReadsGo());
+}
+
 /** A Fallout 2 style archive: its last four bytes hold the size of the file. */
 function fakeDat2(size: number): Buffer {
   const data = Buffer.alloc(size, 0x2a);
