@@ -96,6 +96,8 @@ export interface EngineModule {
   overseer: OverseerApi;
   /** Set by SDL once it opened the audio device. */
   SDL2?: { audioContext?: AudioContext };
+  /** The WebGL context the engine draws with, once it has one. */
+  ctx?: unknown;
   /** SDL's text input switch: the games turn it on while they wait for typing. */
   _SDL_IsTextInputActive?(): number;
   _SDL_StopTextInput?(): void;

@@ -238,8 +238,8 @@ const touch = new TouchControls(
       const module = engine?.module;
       if (!module?._SDL_IsTextInputActive || !module._SDL_StopTextInput) return undefined;
       if (!textInputReset) {
-        // Not before the game is past its start-up.
-        if (performance.now() - startedAt < 1500) return undefined;
+        // SDL's video switches it on as it starts, however long that takes; the engine's drawing context comes after.
+        if (!module.ctx) return undefined;
         module._SDL_StopTextInput();
         textInputReset = true;
       }

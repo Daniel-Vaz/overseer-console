@@ -594,6 +594,8 @@ test.describe('on a laptop with a touch screen', () => {
     await expect(page.locator('#terminal')).toBeHidden();
     await expect.poll(async () => (await page.screenshot()).length, { timeout: 90_000, intervals: [500] }).toBeGreaterThan(100_000);
     await pause(page, 4000);
+    // Nothing waits for typing here: the keyboard has not come up by itself.
+    await expect(page.locator('#keys')).toBeHidden();
 
     // A new game with the ready-made character, the movie skipped.
     await page.keyboard.press('n');
@@ -761,11 +763,11 @@ for (const game of GAMES) {
     const top = await look();
 
     // One finger up the list: it follows, row by row. Back down as far: it is back at the top.
-    await fingers.drag([mid, low], [mid, low - ROW * 2.5], 1);
+    await fingers.drag([mid, low], [mid, low - ROW * 2.5], 1, 12);
     await pause(page, 1000);
     const twoDown = await look();
     expect(twoDown.equals(top)).toBe(false);
-    await fingers.drag([mid, low - ROW * 2.5], [mid, low], 1);
+    await fingers.drag([mid, low - ROW * 2.5], [mid, low], 1, 12);
     await pause(page, 1000);
     expect((await look()).equals(top)).toBe(true);
 
@@ -783,7 +785,7 @@ for (const game of GAMES) {
     await fingers.drag([mid, low], [mid, low - ROW * 1.5], 1, 12);
     await pause(page, 1000);
     const oneDown = await look();
-    await fingers.drag([mid, low - ROW * 3], [mid, low], 1);
+    await fingers.drag([mid, low - ROW * 3], [mid, low], 1, 12);
     await pause(page, 1000);
     expect((await look()).equals(top)).toBe(true);
     await fingers.flick([mid, low], [mid, low - ROW * 1.5]);
