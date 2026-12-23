@@ -71,13 +71,16 @@
   /** Where a release is downloaded, as a sentence names it. */
   function siteOf(release: ModRelease): string {
     const host = new URL(release.url).hostname.replace(/^www\./, '');
-    return host === 'nexusmods.com' ? 'Nexus Mods' : host === 'nma-fallout.com' ? 'No Mutants Allowed' : host;
+    if (host === 'nexusmods.com') return 'Nexus Mods';
+    if (host === 'nma-fallout.com') return 'No Mutants Allowed';
+    return host.endsWith('webshare.cz') ? 'Webshare' : host;
   }
 
   /** How a release of each kind is had, in a few words. */
   const HOW: Record<ModRelease['kind'], string> = {
     zip: 'One zip, fetched and loaded.',
     'signed-in': 'One zip from a site that asks you to sign in: your browser downloads it, the console checks and loads it.',
+    page: 'One zip from a page that asks for no account: your browser downloads it, the console checks and loads it.',
     unpack: 'A 7z, which the console does not open: you unpack it, the console loads the folder.',
     installer: 'An installer for a desktop: you run it there, the console loads the folder it fills.',
   };
@@ -312,7 +315,9 @@
       items.push(
         release.kind === 'signed-in'
           ? download(`Get version ${zip.version} from ${site}`, `Opens its files page. ${site} asks you to sign in (an account is free); download ${zip.file}, ${formatBytes(zip.bytes)}.`)
-          : download(`Download version ${zip.version}`, `Your browser downloads ${zip.file} (${formatBytes(zip.bytes)}) from ${site}, its makers' own link. The console cannot download it itself: ${site} does not let other sites read it.`),
+          : release.kind === 'page'
+            ? download(`Get version ${zip.version} from ${site}`, `Opens its page there, which asks for no account; download ${zip.file}, ${formatBytes(zip.bytes)}.`)
+            : download(`Download version ${zip.version}`, `Your browser downloads ${zip.file} (${formatBytes(zip.bytes)}) from ${site}, its makers' own link. The console cannot download it itself: ${site} does not let other sites read it.`),
       );
       items.push(
         select(
@@ -469,6 +474,9 @@
         {#if release.kind === 'signed-in'}
           {site} asks you to sign in before it lets anything be downloaded, so neither your cloud nor the console can: your
           browser downloads it, and the console checks it by its size.
+        {:else if release.kind === 'page'}
+          {site} gives it only to a visitor of its page, so neither your cloud nor the console can fetch it: your browser
+          downloads it, and the console checks it by its size.
         {:else if release.kind === 'unpack'}
           The console opens zips only: a 7z is unpacked on your computer first, and the folder handed over.
         {:else if release.kind === 'installer'}

@@ -41,10 +41,12 @@ test('installs Resurrection from the release the player downloaded, once Fallout
   await loaded(page);
   await page.goto('#/mods/install/resurrection');
 
-  // Its makers' own link, in a tab of its own.
-  await context.route(/^https:\/\/bitbucket\.org\//, (route) => route.fulfill({ status: 200, contentType: 'text/plain', body: 'a download' }));
+  // The page its makers link to, in a tab of its own: no account asked for, and nothing the console could fetch.
+  await expect(page.locator('.readout')).toContainText('Webshare');
+  await expect(page.locator('.readout')).not.toContainText('sign in');
+  await context.route(/^https:\/\/en\.webshare\.cz\//, (route) => route.fulfill({ status: 200, contentType: 'text/plain', body: 'a download page' }));
   const opened = context.waitForEvent('page');
-  await entry(page, 'Download version 1.5').locator('button').click();
+  await entry(page, 'Get version 1.5 from Webshare').locator('button').click();
   expect((await opened).url()).toBe(release.url);
 
   // Picked where the browser keeps downloads, where it has a picker that can start there (here a stand-in for one).
@@ -82,7 +84,7 @@ test('installs Resurrection from the release the player downloaded, once Fallout
   await expect(entry(page, 'Install again, version 1.5')).toBeVisible();
 });
 
-test('offers the release as an update to a mod loaded at an older version', async ({ page }) => {
+test('offers the release as an update to a mod loaded at an older version', async ({ page, context }) => {
   // An older Restoration Project, by the name of its zip.
   await openConsole(page, 'fo2');
   await pickFolder(page, await fakeFallout2Folder(true));
@@ -98,6 +100,11 @@ test('offers the release as an update to a mod loaded at an older version', asyn
   await expect(page.getByRole('heading', { name: 'Install Restoration Project' })).toBeVisible();
   await expect(page.locator('.readout')).toContainText('VERSION 2.4.30, OLDER');
   await expect(entry(page, 'Update from the download')).toBeVisible();
+  // A zip from a link that needs no page: its makers' own, in a tab of its own.
+  await context.route(/^https:\/\/github\.com\//, (route) => route.fulfill({ status: 200, contentType: 'text/plain', body: 'a download' }));
+  const opened = context.waitForEvent('page');
+  await entry(page, `Download version ${MOD_RELEASES.rpu!.version}`).locator('button').click();
+  expect((await opened).url()).toBe(MOD_RELEASES.rpu!.url);
   await page.goto('#/mods/install');
   await expect(entry(page, 'Restoration Project')).toContainText(`UPDATE TO ${MOD_RELEASES.rpu!.version}`);
 });

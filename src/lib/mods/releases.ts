@@ -8,6 +8,8 @@
  *              it as it is, and Dropbox can download it by itself
  *   signed-in  one zip the console takes as it is, from a site that asks the
  *              player to sign in: downloaded by the player's browser only
+ *   page       the same, from a site that asks for no account but gives the
+ *              zip only to a visitor of its page
  *   unpack     an archive the console cannot open (a 7z): the player unpacks
  *              it, and hands over the folder
  *   installer  an installer for a desktop: the player runs it there, and hands
@@ -26,7 +28,7 @@
  */
 import type { KnownModId } from './catalog';
 
-export type ReleaseKind = 'zip' | 'signed-in' | 'unpack' | 'installer';
+export type ReleaseKind = 'zip' | 'signed-in' | 'page' | 'unpack' | 'installer';
 
 export interface ModRelease {
   mod: KnownModId;
@@ -37,7 +39,7 @@ export interface ModRelease {
   file?: string;
   /** Where it is downloaded: the file itself, or the page it is downloaded from. */
   url: string;
-  /** The size of what is downloaded. For the two kinds of zip, what tells the file handed over is this one. */
+  /** The size of what is downloaded. For the kinds that are one zip, what tells the file handed over is this one. */
   bytes?: number;
   /** What else there is to do before it is handed over, where there is something. */
   note?: string;
@@ -79,15 +81,17 @@ export const MOD_RELEASES: Partial<Record<KnownModId, ModRelease>> = {
     version: '1.1',
     file: 'Olympus-2207-English.zip',
     url: 'https://github.com/HogLord69/olympus-2207-english/releases/download/v1.1/Olympus-2207-English.zip',
-    bytes: 1_852_332_656,
+    // (Its makers have rebuilt the zip of 1.1 since, under the same name: these are the bytes of 2026-11-13.)
+    bytes: 1_872_538_033,
     github: { repo: 'HogLord69/olympus-2207-english', asset: /^Olympus-2207-English\.zip$/ },
   },
   resurrection: {
     mod: 'resurrection',
-    kind: 'zip',
+    // Its makers' download page names Bitbucket first, which is gone (HTTP 410), then this one.
+    kind: 'page',
     version: '1.5',
     file: 'FoRes_EN_1_5.zip',
-    url: 'https://bitbucket.org/resurrection/fallout-resurrection/downloads/FoRes_EN_1_5.zip',
+    url: 'https://en.webshare.cz/file/3os3kCPw6s/fores-en-1-5-zip',
     bytes: 358_069_166,
   },
   megamod: {
@@ -129,7 +133,7 @@ export type ZipRelease = ModRelease & { version: string; file: string; bytes: nu
 
 /** Whether what is downloaded is what the console is handed: one zip, told by its size. */
 export function isZip(release: ModRelease): release is ZipRelease {
-  return (release.kind === 'zip' || release.kind === 'signed-in') && !!release.version && !!release.file && !!release.bytes;
+  return (release.kind === 'zip' || release.kind === 'signed-in' || release.kind === 'page') && !!release.version && !!release.file && !!release.bytes;
 }
 
 /** Whether a cloud that downloads from the web (Dropbox) can download it: a zip from a link that needs no sign-in. */

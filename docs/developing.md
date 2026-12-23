@@ -38,8 +38,8 @@ The other mods the console knows are played from their real files when told wher
 | --- | --- | --- |
 | `RPU` | `rpu_v2.4.34.zip` | its GitHub releases |
 | `SONORA` | `Fallout_Sonora_1.16.4E.zip` | its English GitHub releases |
-| `OLYMPUS` | `Olympus-2207-English.zip` | its English GitHub releases |
-| `RESURRECTION` | `FoRes_EN_1_5.zip` | its download page, from the Bitbucket mirror |
+| `OLYMPUS` | `Olympus-2207-English.zip`, 1,872,538,033 bytes (1.1 as rebuilt on 2026-11-13) | its English GitHub releases |
+| `RESURRECTION` | `FoRes_EN_1_5.zip` | its download page, by the Webshare link |
 | `YESTERDAY` | the folder its 7z unpacks to | its 7z from Nexus Mods (signed in); or the GitLab repository's `main` without the two films too large for it, LFS files fetched |
 | `MEGAMOD` | `Fallout 2 Megamod 2.47.8.zip` | Nexus Mods (signed in) |
 | `NEVADA` | the folder it was installed in, English translation over it | the English 2.0.3.3 folder fallout-nevada.ru serves |

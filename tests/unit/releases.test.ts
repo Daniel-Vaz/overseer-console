@@ -30,7 +30,7 @@ describe('the releases the console installs', () => {
       rpu: 'zip',
       sonora: 'zip',
       olympus: 'zip',
-      resurrection: 'zip',
+      resurrection: 'page',
       megamod: 'signed-in',
       yesterday: 'unpack',
       nevada: 'installer',
@@ -43,13 +43,13 @@ describe('the releases the console installs', () => {
   });
 
   it('name each zip as it is downloaded, and know it by its size', () => {
-    for (const [, release] of releases.filter(([, release]) => release.kind === 'zip' || release.kind === 'signed-in')) {
+    for (const [, release] of releases.filter(([, release]) => ['zip', 'signed-in', 'page'].includes(release.kind))) {
       expect(isZip(release), release.mod).toBe(true);
       const zip = release as ZipRelease;
       const known = KNOWN_MODS[zip.mod];
       expect(known.names.test(zip.file), zip.file).toBe(true);
       expect(zip.bytes).toBeGreaterThan(100 << 20);
-      // From a link that needs no sign-in, the file itself; from a site that asks for one, its page.
+      // From a link that needs no sign-in, the file itself; from the others, a page.
       if (zip.kind === 'zip') expect(zip.url.endsWith(`/${zip.file}`), zip.url).toBe(true);
       // Where the zip's name says the version, it says this one.
       const said = known.version?.exec(zip.file)?.[1]?.replace(/_/g, '.');
@@ -61,6 +61,7 @@ describe('the releases the console installs', () => {
     }
     expect(cloudCanFetch(MOD_RELEASES.rpu!)).toBe(true);
     expect(cloudCanFetch(MOD_RELEASES.megamod!)).toBe(false);
+    expect(cloudCanFetch(MOD_RELEASES.resurrection!)).toBe(false);
     expect(cloudCanFetch(MOD_RELEASES.fixt!)).toBe(false);
     expect(isZip(MOD_RELEASES.yesterday!)).toBe(false);
   });
@@ -108,7 +109,7 @@ describe('a release downloaded by Dropbox', () => {
     kind: 'zip',
     version: '1.5',
     file: 'FoRes_EN_1_5.zip',
-    url: 'https://bitbucket.org/resurrection/fallout-resurrection/downloads/FoRes_EN_1_5.zip',
+    url: 'https://example.org/downloads/FoRes_EN_1_5.zip',
     bytes: 12,
   };
   const zip = new TextEncoder().encode('PK zip bytes');
@@ -123,8 +124,8 @@ describe('a release downloaded by Dropbox', () => {
     await linkWithCode(authorization, dropbox.code);
     saveUrlTiming.poll = 1;
     // The address its makers give, sent on to where the file is.
-    dropbox.web.set(release.url, { redirect: 'https://bbuseruploads.s3.amazonaws.com/signed/FoRes_EN_1_5.zip' });
-    dropbox.web.set('https://bbuseruploads.s3.amazonaws.com/signed/FoRes_EN_1_5.zip', zip);
+    dropbox.web.set(release.url, { redirect: 'https://files.example.org/signed/FoRes_EN_1_5.zip' });
+    dropbox.web.set('https://files.example.org/signed/FoRes_EN_1_5.zip', zip);
   });
 
   afterEach(() => {
@@ -169,7 +170,7 @@ describe('a release downloaded by Dropbox', () => {
 
   it('says so when the download fails or is not the file', async () => {
     dropbox.web.clear();
-    await expect(fetchIntoCloud(release, cloud)).rejects.toThrow(/could not download it from bitbucket\.org/);
+    await expect(fetchIntoCloud(release, cloud)).rejects.toThrow(/could not download it from example\.org/);
 
     dropbox.web.set(release.url, new TextEncoder().encode('<html>sign in</html>'));
     await expect(fetchIntoCloud(release, cloud)).rejects.toSatisfy((err) => err instanceof ImportError && /not the 12 B/.test(err.message));

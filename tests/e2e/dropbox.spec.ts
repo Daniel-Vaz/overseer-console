@@ -3,8 +3,8 @@ import { zipSync } from 'fflate';
 import { FakeDropbox } from '../fake-dropbox';
 import { expect, test as base } from './fixtures';
 import { MOD_RELEASES, type ZipRelease } from '../../src/lib/mods/releases';
-import { resurrectionFiles } from '../mods';
-import { fakeEttuZip, fakeFallout2Folder, fakeSaveDat, openConsole, pickFolder, sizedZip } from './helpers';
+import { ettuFiles } from '../ettu';
+import { fakeEttuZip, fakeFallout1Folder, fakeFallout2Folder, fakeSaveDat, openConsole, pickFolder, sizedZip } from './helpers';
 
 /**
  * WebKit sends the requests of a page that a service worker controls straight
@@ -404,32 +404,38 @@ test('loads Fallout Et Tu from the zip it is kept as in the Mods folder of Dropb
 });
 
 test('installs a known mod through Dropbox, which downloads it into its Mods folder', async ({ page, context }) => {
-  const release = MOD_RELEASES.resurrection as ZipRelease;
+  const release = MOD_RELEASES.ettu as ZipRelease;
   const dropbox = new FakeDropbox();
   dropbox.saveUrlPolls = 0;
-  // Its makers' link, sent on to where the file is, as Bitbucket does.
-  const signed = 'https://bbuseruploads.s3.amazonaws.com/signed/FoRes_EN_1_5.zip';
+  // Its makers' link, sent on to where the file is, as GitHub does.
+  const signed = 'https://release-assets.githubusercontent.com/signed/Fallout1in2.zip';
+  const files = Object.fromEntries(Object.entries(ettuFiles({ forEngine: true })).map(([path, data]) => [`Fallout1in2/${path}`, data]));
   dropbox.web.set(release.url, { redirect: signed });
-  dropbox.web.set(signed, new Uint8Array((await sizedZip(resurrectionFiles(), release.file, release.bytes)).data));
+  dropbox.web.set(signed, new Uint8Array((await sizedZip(files, release.file, release.bytes)).data));
   await standIn(context, dropbox);
   await linkConsole(page, context, dropbox);
-  await page.goto('#/fo2');
-  await pickFolder(page, await fakeFallout2Folder(true));
-  await expect(page.getByText('HOLODISK LOADED', { exact: true })).toBeVisible({ timeout: 60_000 });
+  for (const [deck, folder] of [
+    ['fo1', await fakeFallout1Folder()],
+    ['fo2', await fakeFallout2Folder(true)],
+  ]) {
+    await page.goto(`#/${deck}`);
+    await pickFolder(page, folder!);
+    await expect(page.getByText('HOLODISK LOADED', { exact: true })).toBeVisible({ timeout: 60_000 });
+  }
 
-  await page.goto('#/mods/install/resurrection');
-  const install = page.locator('.menu li').filter({ hasText: 'Install version 1.5' });
+  await page.goto('#/mods/install/ettu');
+  const install = page.locator('.menu li').filter({ hasText: `Install version ${release.version}` });
   await expect(install).toContainText('VIA DROPBOX');
   await install.locator('button').click();
   await expect(page.getByText('HOLODISK LOADED', { exact: true })).toBeVisible({ timeout: 90_000 });
-  expect(dropbox.saved).toEqual([{ path: '/Mods/FoRes_EN_1_5.zip', url: release.url }]);
-  expect(dropbox.files.get('/mods/fores_en_1_5.zip')?.data.length).toBe(release.bytes);
+  expect(dropbox.saved).toEqual([{ path: '/Mods/Fallout1in2.zip', url: release.url }]);
+  expect(dropbox.files.get('/mods/fallout1in2.zip')?.data.length).toBe(release.bytes);
 
-  // Loaded from there at its version; installed again, it is not downloaded a second time.
-  await page.locator('.menu button', { hasText: 'Open Fallout 1.5: Resurrection' }).click();
-  await expect(page.locator('.readout').first()).toContainText('1.5');
-  await page.goto('#/mods/install/resurrection');
-  await expect(page.locator('.menu li').filter({ hasText: 'Install version 1.5 again' })).toContainText('IN YOUR DROPBOX');
+  // Loaded from there; installed again, it is not downloaded a second time.
+  await page.locator('.menu button', { hasText: 'Open Fallout Et Tu' }).click();
+  await expect(page.getByRole('heading', { name: 'Fallout Et Tu' })).toBeVisible();
+  await page.goto('#/mods/install/ettu');
+  await expect(page.locator('.menu li').filter({ hasText: `Install version ${release.version} again` })).toContainText('IN YOUR DROPBOX');
   expect(dropbox.saved).toHaveLength(1);
 });
 

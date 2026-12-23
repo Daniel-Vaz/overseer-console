@@ -38,13 +38,13 @@ ship:
 | Restoration Project | 2.4.34 | `rpu_v2.4.34.zip`, 827 MB | Fetched by Dropbox, or by your browser |
 | Fallout: Sonora | 1.16.4E | `Fallout_Sonora_1.16.4E.zip`, 1.6 GB | Fetched by Dropbox, or by your browser |
 | Olympus 2207 | 1.1 | `Olympus-2207-English.zip`, 1.7 GB | Fetched by Dropbox, or by your browser |
-| Fallout 1.5: Resurrection | 1.5 | `FoRes_EN_1_5.zip`, 342 MB | Fetched by Dropbox, or by your browser |
+| Fallout 1.5: Resurrection | 1.5 | `FoRes_EN_1_5.zip`, 342 MB | By your browser, from its Webshare page (no account needed) |
 | Fallout 2 Megamod | 2.47.8 | `Fallout 2 Megamod 2.47.8.zip`, 998 MB | Your browser, signed in to Nexus Mods |
 | Fallout Yesterday | 0.6.5 | `FYv065.1.7z` (Nexus Mods, signed in) | You unpack it, and hand over the folder |
 | Fallout: Nevada | | Its installer, and its English translation | You install it on a desktop, and hand over the folder |
 | Fallout Fixt | 0.81alpha | `Fallout_Fixt_0.81alpha_FULL_CUSTOM.exe`, 204 MB | You install it on a desktop, and hand over the folder |
 
-The sites they come from (GitHub's releases, Bitbucket, Nexus Mods) do not let a page of another site read what they
+The sites they come from (GitHub's releases, Webshare, Nexus Mods) do not let a page of another site read what they
 serve, and the console has no server of its own to fetch through. So:
 
 - **A zip from a link that needs no sign-in**, with your Dropbox linked: Dropbox downloads it itself, from its makers'
