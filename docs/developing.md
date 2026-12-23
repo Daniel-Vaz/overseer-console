@@ -119,7 +119,7 @@ libraries that many machines lack; the official Playwright container has them:
 
 ```sh
 podman run --rm --userns=keep-id --ipc=host -e HOME=/tmp -e PW_BROWSERS=webkit -v "$PWD":/work -w /work \
-  mcr.microsoft.com/playwright:v1.64.0-noble npx playwright test
+  mcr.microsoft.com/playwright:v1.66.1-noble npx playwright test
 ```
 
 ## Changing an engine
