@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
-import { expect, test } from './fixtures';
+import { expect, test as base } from './fixtures';
 import { junkFolder, openConsole, pickFolder } from './helpers';
 import { tempFolder } from './tempdirs';
 
@@ -14,6 +14,17 @@ import { tempFolder } from './tempdirs';
  */
 
 const ARCHIVE_URL = 'https://archive.org/cors/f3demo/F3_Demo.rar';
+
+/**
+ * WebKit sends the requests of a page that a service worker controls straight
+ * to the network, past the stand-in below: to the real Internet Archive, 242 MB
+ * of it. There the tests run without the worker, as they do for Dropbox.
+ */
+const test = base.extend({
+  serviceWorkers: async ({ browserName }, use) => {
+    await use(browserName === 'webkit' ? 'block' : 'allow');
+  },
+});
 
 async function openDemo(page: Page): Promise<void> {
   await openConsole(page, 'vanburen');
