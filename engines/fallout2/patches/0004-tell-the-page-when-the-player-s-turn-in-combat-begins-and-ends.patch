@@ -5,11 +5,11 @@ in combat. The page shows its button for it lit while that turn lasts,
 and dimmed the rest of the time.
 ---
 diff --git a/src/combat.cc b/src/combat.cc
-index 54c6a8e..8002a99 100644
+index 192c373..34e1eda 100644
 --- a/src/combat.cc
 +++ b/src/combat.cc
-@@ -50,8 +50,31 @@
- #include "trait.h"
+@@ -54,8 +54,31 @@
+ #include "trait_defs.h"
  #include "window_manager.h"
  
 +#if defined(__EMSCRIPTEN__)
@@ -40,11 +40,11 @@ index 54c6a8e..8002a99 100644
  #define CALLED_SHOT_WINDOW_Y (20)
  #define CALLED_SHOT_WINDOW_WIDTH (504)
  #define CALLED_SHOT_WINDOW_HEIGHT (309)
-@@ -3248,6 +3271,7 @@ void _combat_turn_run()
+@@ -3263,6 +3286,7 @@ void _combat_turn_run()
  static int _combat_input()
  {
      ScopedGameMode gm(GameMode::kPlayerTurn);
 +    PlayerTurnReport report;
  
      while ((gCombatState & COMBAT_STATE_PLAYER_TURN) != 0) {
-         sharedFpsLimiter.mark();
+         if ((gCombatState & COMBAT_STATE_EXIT_REQUESTED) != 0) {

@@ -9,10 +9,10 @@ keyboard handling never sees that key, so nothing else typed turns into
 its shifted self while it is down.
 ---
 diff --git a/src/input.cc b/src/input.cc
-index d8c592b..095e3ca 100644
+index 0cc3038..d198108 100644
 --- a/src/input.cc
 +++ b/src/input.cc
-@@ -1069,6 +1069,8 @@ void _GNW95_process_message()
+@@ -1096,6 +1096,8 @@ void _GNW95_process_message()
  
      touch_process_gesture();
  
@@ -20,7 +20,7 @@ index d8c592b..095e3ca 100644
 +
      if (gProgramIsActive && !keyboardIsDisabled()) {
          // NOTE: Uninline
-         int tick = getTicks();
+         int tick = getRealTicks();
 diff --git a/src/sfall_kb_helpers.cc b/src/sfall_kb_helpers.cc
 index 97a1037..e6e5b4b 100644
 --- a/src/sfall_kb_helpers.cc

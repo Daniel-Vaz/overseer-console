@@ -3,23 +3,23 @@ Give the scripts sfall's set_dude_obj: the player plays another critter
 As sfall's PartyControl does: the critter takes the player's place (gDude, the inventory's owner, the interface's hands, the critter whose turn it is) with its own name, perks (a party member's), level and addictions, and none of the player's traits, tagged skills, experience or skill points, which come back with control. Experience given meanwhile is the player's once control comes back; scripts asking of the player's own perks and traits are told them; a weapon the critter has no pictures of itself with is not readied. gl_partycontrol uses it with CombatControl Mode 1 or 2.
 ---
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index f50ee4e..70ae32f 100644
+index 5137158..2f7bbc5 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -323,6 +323,8 @@ set(FALLOUT_PLATFORM_SOURCES
+@@ -325,6 +325,8 @@ set(FALLOUT_PLATFORM_SOURCES
      "src/sfall_opcodes.cc"
      "src/sfall_opcodes.h"
      "src/sfall_perks.cc"
 +    "src/sfall_party_control.cc"
 +    "src/sfall_party_control.h"
      "src/sfall_perks.h"
-     "src/sfall_rest.cc"
-     "src/sfall_rest.h"
+     "src/sfall_script_hooks.cc"
+     "src/sfall_stat_mods.cc"
 diff --git a/src/character_editor.cc b/src/character_editor.cc
-index 4cdf277..5cb2603 100644
+index c4982b4..318c709 100644
 --- a/src/character_editor.cc
 +++ b/src/character_editor.cc
-@@ -7904,4 +7904,16 @@ static void customTownReputationFree()
+@@ -7903,4 +7903,16 @@ static void customTownReputationFree()
      gCustomTownReputationEntries.clear();
  }
  
@@ -52,10 +52,10 @@ index 828e924..af6ef48 100644
  
  #endif /* CHARACTER_EDITOR_H */
 diff --git a/src/combat.cc b/src/combat.cc
-index 8ce26dc..b5e1511 100644
+index 4a55bde..e9bb778 100644
 --- a/src/combat.cc
 +++ b/src/combat.cc
-@@ -19,6 +19,7 @@
+@@ -21,6 +21,7 @@
  #include "elevator.h"
  #include "game.h"
  #include "game_mouse.h"
@@ -63,7 +63,7 @@ index 8ce26dc..b5e1511 100644
  #include "game_sound.h"
  #include "input.h"
  #include "interface.h"
-@@ -2914,6 +2915,10 @@ static void _combat_over()
+@@ -2918,6 +2919,10 @@ static void _combat_over()
  {
      // SFALL: the orders party members were given end with the fight.
      partyOrderAttackReset();
@@ -74,7 +74,7 @@ index 8ce26dc..b5e1511 100644
  
      if (_game_user_wants_to_quit == GAME_QUIT_REQUEST_NONE
          || _game_user_wants_to_quit == GAME_QUIT_REQUEST_END_COMBAT) {
-@@ -7206,4 +7211,9 @@ Attack* combat_get_data()
+@@ -7381,4 +7386,9 @@ Attack* combat_get_data()
      return &_main_ctd;
  }
  
@@ -85,10 +85,10 @@ index 8ce26dc..b5e1511 100644
 +
  } // namespace fallout
 diff --git a/src/combat.h b/src/combat.h
-index c07bbf2..8b99c4b 100644
+index 396ed74..c785151 100644
 --- a/src/combat.h
 +++ b/src/combat.h
-@@ -22,6 +22,8 @@ int combatSave(File* stream);
+@@ -30,6 +30,8 @@ int combatSave(File* stream);
  bool _combat_safety_invalidate_weapon(Object* attacker, Object* weapon, HitMode hitMode, Object* defender, int* safeDistancePtr);
  bool _combatTestIncidentalHit(Object* attacker, Object* defender, Object* attackerFriend, Object* weapon);
  Object* _combat_whose_turn();
@@ -98,18 +98,18 @@ index c07bbf2..8b99c4b 100644
  Object* aiInfoGetFriendlyDead(Object* obj);
  int aiInfoSetFriendlyDead(Object* a1, Object* a2);
 diff --git a/src/critter.cc b/src/critter.cc
-index 6f7751b..0fe9209 100644
+index b7cd3d5..1d0f2f8 100644
 --- a/src/critter.cc
 +++ b/src/critter.cc
-@@ -36,6 +36,7 @@
+@@ -39,6 +39,7 @@
  #include "skill.h"
  #include "stat.h"
  #include "tile.h"
 +#include "sfall_party_control.h"
- #include "sfall_rest.h"
  #include "trait.h"
  #include "worldmap.h"
-@@ -233,6 +234,12 @@ char* critterGetName(Object* obj)
+ 
+@@ -235,6 +236,12 @@ char* critterGetName(Object* obj)
          return gDudeName;
      }
  
@@ -122,7 +122,7 @@ index 6f7751b..0fe9209 100644
      char* overrideName = sfallObjectNameGet(obj);
      if (overrideName != nullptr) {
          _name_critter = overrideName;
-@@ -1578,4 +1585,14 @@ SFALL_MEMORY_CALL(0x42DA64, [](const ProgramValue* args, int) {
+@@ -1591,4 +1598,14 @@ SFALL_MEMORY_CALL(0x42DA64, [](const ProgramValue* args, int) {
      return ProgramValue(0);
  });
  
@@ -138,10 +138,10 @@ index 6f7751b..0fe9209 100644
 +
  } // namespace fallout
 diff --git a/src/critter.h b/src/critter.h
-index f53fd92..2697950 100644
+index 6ad47af..59b83eb 100644
 --- a/src/critter.h
 +++ b/src/critter.h
-@@ -55,6 +55,9 @@ int critterSave(File* stream);
+@@ -57,6 +57,9 @@ int critterSave(File* stream);
  char* critterGetName(Object* obj);
  void critterProtoDataCopy(CritterProtoData* dest, CritterProtoData* src);
  int dudeSetName(const char* name);
@@ -150,40 +150,40 @@ index f53fd92..2697950 100644
 +void dudeSetSneakWorking(int value);
  void dudeResetName();
  int critterGetHitPoints(Object* critter);
- int critterAdjustHitPoints(Object* critter, int hp);
+ int critterAdjustHitPoints(Object* critter, std::int64_t hp);
 diff --git a/src/game.cc b/src/game.cc
-index a180354..28d38ac 100644
+index bd92b99..a9607b6 100644
 --- a/src/game.cc
 +++ b/src/game.cc
-@@ -63,6 +63,7 @@
+@@ -66,6 +66,7 @@
  #include "sfall_lists.h"
  #include "sfall_memory.h"
  #include "sfall_perks.h"
 +#include "sfall_party_control.h"
- #include "sfall_rest.h"
  #include "sfall_script_hooks.h"
  #include "sfall_stat_mods.h"
-@@ -492,6 +493,7 @@ void gameReset()
+ #include "skill.h"
+@@ -493,6 +494,7 @@ void gameReset()
+     scriptHooksReset();
      sfallArraysReset();
      sfallPerksReset();
-     sfallRestReset();
 +    partyControlReset();
      sfallStatModsReset();
      sfall_gl_scr_reset();
      sfall_ini_cache_clear();
 diff --git a/src/interface.cc b/src/interface.cc
-index f757558..fc379dc 100644
+index 6f97cf9..2371911 100644
 --- a/src/interface.cc
 +++ b/src/interface.cc
-@@ -32,6 +32,7 @@
+@@ -33,6 +33,7 @@
  #include "platform_compat.h"
  #include "proto.h"
  #include "proto_instance.h"
 +#include "sfall_party_control.h"
  #include "proto_types.h"
+ #include "scheduler.h"
  #include "settings.h"
- #include "skill.h"
-@@ -1252,6 +1253,12 @@ int interfaceBarSwapHands(bool animated)
+@@ -1269,6 +1270,12 @@ int interfaceBarSwapHands(bool animated)
  
      gInterfaceCurrentHand = static_cast<Hand>(1 - gInterfaceCurrentHand);
  
@@ -196,7 +196,7 @@ index f757558..fc379dc 100644
      if (animated) {
          Object* item = gInterfaceItemStates[gInterfaceCurrentHand].item;
          WeaponAnimation animationCode = WeaponAnimation::None;
-@@ -3138,4 +3145,26 @@ bool interface_get_current_attack_mode(HitMode* hitMode)
+@@ -3145,4 +3152,26 @@ bool interface_get_current_attack_mode(HitMode* hitMode)
      return true;
  }
  
@@ -224,7 +224,7 @@ index f757558..fc379dc 100644
 +
  } // namespace fallout
 diff --git a/src/interface.h b/src/interface.h
-index 9fe2476..e3108ef 100644
+index 281484b..eb65712 100644
 --- a/src/interface.h
 +++ b/src/interface.h
 @@ -1,6 +1,8 @@
@@ -233,10 +233,10 @@ index 9fe2476..e3108ef 100644
  
 +#include <vector>
 +
- #include "combat_defs.h"
  #include "db.h"
- #include "inventory.h"
-@@ -57,6 +59,11 @@ void interfaceBarEnable();
+ #include "enums.h"
+ #include "obj_types.h"
+@@ -56,6 +58,11 @@ void interfaceBarEnable();
  void interfaceBarDisable();
  bool interfaceBarEnabled();
  void interfaceBarRefresh();
@@ -249,7 +249,7 @@ index 9fe2476..e3108ef 100644
  void interfaceRenderArmorClass(bool animate);
  void interfaceRenderActionPoints(int actionPointsLeft, int bonusActionPoints);
 diff --git a/src/interpreter_extra.cc b/src/interpreter_extra.cc
-index c120f23..7d30202 100644
+index 71c3003..c3d72ee 100644
 --- a/src/interpreter_extra.cc
 +++ b/src/interpreter_extra.cc
 @@ -20,6 +20,7 @@
@@ -259,8 +259,8 @@ index c120f23..7d30202 100644
 +#include "sfall_party_control.h"
  #include "game_movie.h"
  #include "game_sound.h"
- #include "geometry.h"
-@@ -472,6 +473,11 @@ static void opGiveExpPoints(Program* program)
+ #include "game_vars.h"
+@@ -474,6 +475,11 @@ static void opGiveExpPoints(Program* program)
  {
      int xp = programStackPopInteger(program);
  
@@ -272,7 +272,7 @@ index c120f23..7d30202 100644
      if (pcAddExperience(xp) != 0) {
          scriptError("\nScript Error: %s: op_give_exp_points: stat_pc_set failed", program->name);
      }
-@@ -2619,7 +2625,10 @@ static void opHasTrait(Program* program)
+@@ -2614,7 +2620,10 @@ static void opHasTrait(Program* program)
          switch (type) {
          case CRITTER_TRAIT_PERK:
              if (param < PERK_COUNT) {
@@ -284,7 +284,7 @@ index c120f23..7d30202 100644
              } else {
                  scriptError("\nScript Error: %s: op_has_trait: Perk out of range", program->name);
              }
-@@ -2649,7 +2658,9 @@ static void opHasTrait(Program* program)
+@@ -2644,7 +2653,9 @@ static void opHasTrait(Program* program)
              break;
          case CRITTER_TRAIT_TRAIT:
              if (param < TRAIT_COUNT) {
@@ -296,7 +296,7 @@ index c120f23..7d30202 100644
                  scriptError("\nScript Error: %s: op_has_trait: Trait out of range", program->name);
              }
 diff --git a/src/inventory.cc b/src/inventory.cc
-index 29060bf..a57f7d2 100644
+index 1f7d078..6fcad22 100644
 --- a/src/inventory.cc
 +++ b/src/inventory.cc
 @@ -42,6 +42,7 @@
@@ -306,8 +306,8 @@ index 29060bf..a57f7d2 100644
 +#include "sfall_party_control.h"
  #include "random.h"
  #include "reaction.h"
- #include "scripts.h"
-@@ -3101,6 +3102,11 @@ inventory_move_done:
+ #include "scheduler.h"
+@@ -3192,6 +3193,11 @@ inventory_move_done:
  // 0x4714E0
  static void _switch_hand(Object* sourceItem, Object** targetSlot, Object** sourceSlot, int itemIndex)
  {
@@ -319,7 +319,7 @@ index 29060bf..a57f7d2 100644
      if (*targetSlot != nullptr) {
          if (itemGetType(*targetSlot) == ITEM_TYPE_WEAPON && itemGetType(sourceItem) == ITEM_TYPE_AMMO) {
              return;
-@@ -6888,4 +6894,14 @@ int inventoryUnwieldSlot(Object* critter, InvenSlot slot)
+@@ -7026,4 +7032,14 @@ int inventoryUnwieldSlot(Object* critter, InvenSlot slot)
      return 0;
  }
  
@@ -335,10 +335,10 @@ index 29060bf..a57f7d2 100644
 +
  } // namespace fallout
 diff --git a/src/inventory.h b/src/inventory.h
-index 875b04e..ba59337 100644
+index 5e9c499..df7f494 100644
 --- a/src/inventory.h
 +++ b/src/inventory.h
-@@ -67,6 +67,9 @@ int inventoryOpenStealing(Object* thief, Object* target);
+@@ -65,6 +65,9 @@ int inventoryOpenStealing(Object* thief, Object* target);
  void barterProcessUI(int win, Object* barterer, Object* playerTable, Object* bartererTable, int barterMod);
  int inventorySetTimer(Object* item);
  int inventoryGetWindow();
@@ -349,10 +349,10 @@ index 875b04e..ba59337 100644
  void inventoryRedraw(int redrawSide);
  Object* inventoryGetTargetObject();
 diff --git a/src/item.cc b/src/item.cc
-index 09c9257..a383447 100644
+index 9e22214..0be66b0 100644
 --- a/src/item.cc
 +++ b/src/item.cc
-@@ -4132,4 +4132,75 @@ bool drugsAddictionAt(int index, int* gvarPtr, int* messageIdPtr, int* frmIdPtr)
+@@ -4239,4 +4239,75 @@ bool drugsAddictionAt(int index, int* gvarPtr, int* messageIdPtr, int* frmIdPtr)
      return true;
  }
  
@@ -429,19 +429,10 @@ index 09c9257..a383447 100644
 +
  } // namespace fallout
 diff --git a/src/item.h b/src/item.h
-index e8679a0..7e91d32 100644
+index b9cf721..9c95885 100644
 --- a/src/item.h
 +++ b/src/item.h
-@@ -1,6 +1,8 @@
- #ifndef ITEM_H
- #define ITEM_H
- 
-+#include <vector>
-+
- #include "animation_defs.h"
- #include "art.h"
- #include "art_defs.h"
-@@ -188,6 +190,12 @@ int drugsSetAddictTime(int pid, int minutes);
+@@ -190,6 +190,12 @@ int drugsSetAddictTime(int pid, int minutes);
  // The addictions of drugs the file adds, for the character screen: false
  // past the last one, or for one with no addiction or one the engine shows.
  int drugsCount();
@@ -455,7 +446,7 @@ index e8679a0..7e91d32 100644
  
  } // namespace fallout
 diff --git a/src/loadsave.cc b/src/loadsave.cc
-index b129097..a405918 100644
+index 81d7fde..1d425c8 100644
 --- a/src/loadsave.cc
 +++ b/src/loadsave.cc
 @@ -51,6 +51,7 @@
@@ -463,10 +454,10 @@ index b129097..a405918 100644
  #include "settings.h"
  #include "sfall_callbacks.h"
 +#include "sfall_party_control.h"
- #include "sfall_rest.h"
  #include "sfall_ext.h"
  #include "sfall_filesystem.h"
-@@ -2035,6 +2036,14 @@ EM_ASYNC_JS(void, do_save_idbfs_loadsave, (), {
+ #include "sfall_global_scripts.h"
+@@ -2009,6 +2010,14 @@ EM_ASYNC_JS(void, do_save_idbfs_loadsave, (), {
  // 0x47D88C
  static int lsgPerformSaveGame()
  {
@@ -482,7 +473,7 @@ index b129097..a405918 100644
      _map_backup_count = -1;
      gameMouseSetCursor(MOUSE_CURSOR_WAIT_PLANET);
 diff --git a/src/perk.cc b/src/perk.cc
-index 75bb7d2..06c8bd9 100644
+index e72d4a8..e4dcce4 100644
 --- a/src/perk.cc
 +++ b/src/perk.cc
 @@ -1,5 +1,7 @@
@@ -493,7 +484,7 @@ index 75bb7d2..06c8bd9 100644
  #include <stdio.h>
  
  #include "art.h"
-@@ -1146,4 +1148,30 @@ int perkGetWeaponHandlingBonus()
+@@ -1142,4 +1144,30 @@ int perkGetWeaponHandlingBonus()
      return perkTweaks.weaponHandlingBonus;
  }
  
@@ -544,26 +535,26 @@ index ec7cfe5..8b17955 100644
  
  #endif /* PERK_H */
 diff --git a/src/sfall_metarules.cc b/src/sfall_metarules.cc
-index e2d6137..2d401be 100644
+index ab99d23..80ede76 100644
 --- a/src/sfall_metarules.cc
 +++ b/src/sfall_metarules.cc
-@@ -40,6 +40,7 @@
+@@ -42,6 +42,7 @@
  #include "sfall_ini.h"
  #include "sfall_object_name.h"
  #include "sfall_opcodes.h"
 +#include "sfall_party_control.h"
  #include "sfall_perks.h"
- #include "sfall_rest.h"
  #include "sfall_script_hooks.h"
-@@ -785,6 +786,7 @@ static void mf_intface_show(OpcodeContext& ctx);
- static void mf_get_rest_on_map(OpcodeContext& ctx);
- static void mf_set_rest_on_map(OpcodeContext& ctx);
+ #include "skilldex.h"
+@@ -787,6 +788,7 @@ static void mf_intface_hide(OpcodeContext& ctx);
+ static void mf_intface_is_hidden(OpcodeContext& ctx);
+ static void mf_intface_show(OpcodeContext& ctx);
  static void mf_set_drugs_data(OpcodeContext& ctx);
 +static void mf_set_dude_obj(OpcodeContext& ctx);
  static void mf_draw_image(OpcodeContext& ctx);
  static void mf_draw_image_scaled(OpcodeContext& ctx);
  static void mf_encounter_detection(OpcodeContext& ctx);
-@@ -940,7 +942,7 @@ const MetaruleInfo kMetarules[] = {
+@@ -945,7 +947,7 @@ const MetaruleInfo kMetarules[] = {
      { "set_combat_free_move", mf_set_combat_free_move, 1, 1, -1, { ARG_INT } },
      { "set_cursor_mode", mf_set_cursor_mode, 1, 1, -1, { ARG_INT } },
      { "set_drugs_data", mf_set_drugs_data, 3, 3, -1, { ARG_INT, ARG_INT, ARG_INT } },
@@ -572,7 +563,7 @@ index e2d6137..2d401be 100644
      { "set_fake_perk_npc", mf_set_fake_perk_npc, 5, 5, -1, { ARG_OBJECT, ARG_STRING, ARG_INT, ARG_INT, ARG_STRING } },
      { "set_fake_trait_npc", mf_set_fake_trait_npc, 5, 5, -1, { ARG_OBJECT, ARG_STRING, ARG_INT, ARG_INT, ARG_STRING } },
      { "set_flags", mf_set_flags, 2, 2, -1, { ARG_OBJECT, ARG_INT } },
-@@ -1251,6 +1253,18 @@ void mf_set_drugs_data(OpcodeContext& ctx)
+@@ -1220,6 +1222,18 @@ void mf_set_drugs_data(OpcodeContext& ctx)
      }
  }
  
@@ -591,7 +582,7 @@ index e2d6137..2d401be 100644
  void mf_display_stats(OpcodeContext& ctx)
  {
      if (GameMode::isInGameMode(GameMode::kInventory)) {
-@@ -2037,7 +2051,7 @@ void mf_outlined_object(OpcodeContext& ctx)
+@@ -2006,7 +2020,7 @@ void mf_outlined_object(OpcodeContext& ctx)
  
  void mf_real_dude_obj(OpcodeContext& ctx)
  {
@@ -602,10 +593,10 @@ index e2d6137..2d401be 100644
  // The owner of a party member's made-up traits and perks: 0 for the player (see sfall_perks.h), or -1 when it
 diff --git a/src/sfall_party_control.cc b/src/sfall_party_control.cc
 new file mode 100644
-index 0000000..a6e8b9b
+index 0000000..4f49f73
 --- /dev/null
 +++ b/src/sfall_party_control.cc
-@@ -0,0 +1,243 @@
+@@ -0,0 +1,244 @@
 +#include "sfall_party_control.h"
 +
 +#include <string.h>
@@ -629,6 +620,7 @@ index 0000000..a6e8b9b
 +#include "skill.h"
 +#include "stat.h"
 +#include "trait.h"
++#include "trait_defs.h"
 +
 +namespace fallout {
 +
@@ -891,7 +883,7 @@ index 0000000..886bd1c
 +
 +#endif /* FALLOUT_SFALL_PARTY_CONTROL_H_ */
 diff --git a/src/stat.cc b/src/stat.cc
-index e28ed45..d0215c3 100644
+index 3ea2342..49f9a3c 100644
 --- a/src/stat.cc
 +++ b/src/stat.cc
 @@ -1,5 +1,7 @@
@@ -902,7 +894,7 @@ index e28ed45..d0215c3 100644
  #include <charconv>
  #include <stdio.h>
  
-@@ -1067,4 +1069,14 @@ SFALL_MEMORY_CALL(0x4AF910, [](const ProgramValue* args, int) {
+@@ -1356,4 +1358,14 @@ SFALL_MEMORY_CALL(0x4AF910, [](const ProgramValue* args, int) {
      return ProgramValue(pcSetStat(static_cast<PcStat>(args[0].integerValue), args[1].integerValue));
  });
  
@@ -918,10 +910,10 @@ index e28ed45..d0215c3 100644
 +
  } // namespace fallout
 diff --git a/src/stat.h b/src/stat.h
-index f9c1580..fd70678 100644
+index 4b9c5fa..6b209bc 100644
 --- a/src/stat.h
 +++ b/src/stat.h
-@@ -42,6 +42,9 @@ char* statGetDescription(Stat stat);
+@@ -55,6 +55,9 @@ char* statGetDescription(Stat stat);
  char* statGetValueDescription(int value);
  int pcGetStat(PcStat pcStat);
  int pcSetStat(PcStat pcStat, int value);

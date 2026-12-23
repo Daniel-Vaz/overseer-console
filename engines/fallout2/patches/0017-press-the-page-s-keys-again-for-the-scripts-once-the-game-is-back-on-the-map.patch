@@ -10,7 +10,7 @@ back on the map after a save, a load, or a change of its mode, its map
 or its elevation.
 ---
 diff --git a/src/loadsave.cc b/src/loadsave.cc
-index 66ab83b..71e643c 100644
+index 3e17517..59273e9 100644
 --- a/src/loadsave.cc
 +++ b/src/loadsave.cc
 @@ -56,6 +56,7 @@
@@ -21,7 +21,7 @@ index 66ab83b..71e643c 100644
  #include "skill.h"
  #include "stat.h"
  #include "string_utils.h"
-@@ -2164,6 +2165,9 @@ static int lsgPerformSaveGame()
+@@ -2161,6 +2162,9 @@ static int lsgPerformSaveGame()
  
      backgroundSoundResume();
  
@@ -31,7 +31,7 @@ index 66ab83b..71e643c 100644
      return 0;
  }
  
-@@ -2295,6 +2299,9 @@ static int lsgLoadGameInSlot(int slot)
+@@ -2298,6 +2302,9 @@ static int lsgLoadGameInSlot(int slot)
      sfallOnAfterGameStarted();
      gGameLoaded = true;
  

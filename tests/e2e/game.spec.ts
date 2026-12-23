@@ -278,7 +278,9 @@ test('Fallout Et Tu: put together from both games and its package, started, and 
   await page.keyboard.press('t');
   await pause(page, 4500);
   await page.keyboard.press('Escape');
-  await pause(page, 9000);
+  // A first start on a busy machine can sit in the dark for long: the film waits for its sound.
+  await expect.poll(() => inProgress(page), { timeout: 120_000, intervals: [1000] }).toBe(true);
+  await pause(page, 5000);
   expect(await showsPicture(page)).toBe(true);
   expect(distance(await fingerprint(page), mainMenu)).toBeGreaterThan(12);
   for (const [name, at] of [['main menu', mainMenuPicture], ['new game', await page.locator('#canvas').screenshot()]] as const) {
@@ -1147,7 +1149,7 @@ test('Fallout 2: Inventory Filter as an add-on reads its settings and filters th
 });
 
 /**
- * sfall's set_dude_obj (engines/fallout2/patches 0030), played in the real
+ * sfall's set_dude_obj (engines/fallout2/patches 0029), played in the real
  * game by tests/sfall/gl_ovctrl.int laid over it: a villager joins the party,
  * a thug starts a fight, and on the villager's turns the player plays the
  * villager, as gl_partycontrol does with CombatControl Mode=2. Then the bar
@@ -1178,10 +1180,15 @@ test('Fallout 2: the player plays a party member in combat, as sfall\'s set_dude
   await page.keyboard.press('t');
   await pause(page, 10000);
   await page.keyboard.press(' ');
-  await pause(page, 5000);
-  await page.keyboard.press(' ');
   await expect.poll(() => inProgress(page), { timeout: 120_000, intervals: [1000] }).toBe(true);
-  await pause(page, 2000);
+  // The thug's turn, then the player's own, which is ended here; the next one the player plays is the villager's.
+  const playerTurn = () => page.evaluate(() => (window as unknown as { overseerEngine: { playerTurn(): boolean } }).overseerEngine.playerTurn());
+  await expect.poll(playerTurn, { timeout: 60_000, intervals: [250] }).toBe(true);
+  await pause(page, 1000);
+  await page.keyboard.press(' ');
+  await expect.poll(playerTurn, { timeout: 30_000, intervals: [50] }).toBe(false);
+  await expect.poll(playerTurn, { timeout: 60_000, intervals: [250] }).toBe(true);
+  await pause(page, 1000);
 
   // The villager's turn, played by the player: no saving while it is (sfall's CombatSaveTest).
   await page.keyboard.press('F6');

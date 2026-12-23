@@ -237,7 +237,7 @@ index 0000000..31f0eb7
 +
 +#endif /* SFALL_DDRAW_DEFAULTS_H */
 diff --git a/src/sfall_ini.cc b/src/sfall_ini.cc
-index 4fdf794..e0f8487 100644
+index 76688d3..e0f293c 100644
 --- a/src/sfall_ini.cc
 +++ b/src/sfall_ini.cc
 @@ -13,6 +13,7 @@

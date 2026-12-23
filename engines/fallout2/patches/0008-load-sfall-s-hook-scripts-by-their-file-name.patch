@@ -56,7 +56,7 @@ index 2d7359c..354e023 100644
          Program* program = programCreateByPath(path.c_str());
          if (program != nullptr) {
 diff --git a/src/sfall_script_hooks.cc b/src/sfall_script_hooks.cc
-index 318eacc..7111f38 100644
+index 6782728..342ba77 100644
 --- a/src/sfall_script_hooks.cc
 +++ b/src/sfall_script_hooks.cc
 @@ -2,6 +2,7 @@
@@ -199,10 +199,10 @@ index 318eacc..7111f38 100644
  
  bool scriptHooksInit()
 diff --git a/src/sfall_script_hooks.h b/src/sfall_script_hooks.h
-index 74cc1fb..83a2403 100644
+index 8a4b2ce..9a9ecef 100644
 --- a/src/sfall_script_hooks.h
 +++ b/src/sfall_script_hooks.h
-@@ -345,6 +345,8 @@ enum class EncounterHookResult {
+@@ -342,6 +342,8 @@ enum class EncounterHookResult {
  };
  
  bool scriptHooksRegister(Program* program, HookType hookType, int procedureIndex);

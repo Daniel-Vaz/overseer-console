@@ -193,6 +193,21 @@ describe('buildConfigFiles', () => {
     expect(modded['mods/sfall-mods.ini']).not.toContain('Corpses=0');
   });
 
+  it('leaves off what the engine has added since, unless the game asks for it', () => {
+    const base = manifest('fo2', ['master.dat', 'critter.dat']);
+    const added = (cfg: string | undefined) => {
+      const ini = Ini.parse(cfg!);
+      return [ini.get('ui', 'expand_world_map'), ini.get('qol', 'move_landing_marker'), ini.get('qol', 'melee_move_and_attack'), ini.get('speed', 'enabled')];
+    };
+    for (const improvements of [true, false]) {
+      const start = { screen: CLASSIC_SCREEN, skipIntro: false, improvements };
+      expect(added(buildConfigFiles({ ...start, game: 'fo2', manifest: base })['fallout2.cfg'])).toEqual(['0', '0', '0', '0']);
+      expect(added(buildConfigFiles({ ...start, game: 'ettu', manifest: manifest('ettu', ['mods/fo1_base']), base })['fallout2.cfg'])).toEqual(['0', '0', '0', '0']);
+      const shipped = manifest('ettu', ['mods/fo1_base'], '[ui]\nexpand_world_map=1\n[qol]\nmove_landing_marker=1\n');
+      expect(added(buildConfigFiles({ ...start, game: 'ettu', manifest: shipped, base })['fallout2.cfg'])).toEqual(['1', '1', '0', '0']);
+    }
+  });
+
   it('lights things up the same way in every game the console has', () => {
     const start = { manifest: manifest('fo2', ['master.dat']), screen: CLASSIC_SCREEN, skipIntro: false, improvements: true };
     const CONSOLE = [

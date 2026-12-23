@@ -3,10 +3,10 @@ Follow sfall's DrugsFile, and give the scripts set_drugs_data
 For each drug in the file ddraw.ini names: how many of its effects may wait at once, how long its withdrawal lasts, and for a drug the engine does not know, the global variable of its addiction and how the character screen shows it, as sfall's Drugs module does. set_drugs_data changes the first two, until a new game. Fallout Yesterday adds two drugs this way.
 ---
 diff --git a/src/character_editor.cc b/src/character_editor.cc
-index 616ca75..4cdf277 100644
+index 3ba810e..c4982b4 100644
 --- a/src/character_editor.cc
 +++ b/src/character_editor.cc
-@@ -5799,6 +5799,42 @@ static void characterEditorDrawKarmaFolder()
+@@ -5792,6 +5792,42 @@ static void characterEditorDrawKarmaFolder()
          }
      }
  
@@ -50,10 +50,10 @@ index 616ca75..4cdf277 100644
          // SFALL: Custom karma folder.
          gCharacterEditorFolderCardFrmId = customKarmaFolderGetFrmId();
 diff --git a/src/item.cc b/src/item.cc
-index 5fd9d07..09c9257 100644
+index 15a9c41..9e22214 100644
 --- a/src/item.cc
 +++ b/src/item.cc
-@@ -82,6 +82,11 @@ static void explosionsReset();
+@@ -85,6 +85,11 @@ static void explosionsReset();
  static void explosionsExit();
  
  static void healingItemsInit();
@@ -65,7 +65,7 @@ index 5fd9d07..09c9257 100644
  
  typedef struct DrugDescription {
      int drugPid;
-@@ -235,6 +240,7 @@ int itemsInit()
+@@ -238,6 +243,7 @@ int itemsInit()
      booksInit();
      explosionsInit();
      healingItemsInit();
@@ -73,7 +73,7 @@ index 5fd9d07..09c9257 100644
  
      return 0;
  }
-@@ -245,6 +251,7 @@ void itemsReset()
+@@ -248,6 +254,7 @@ void itemsReset()
      // SFALL
      aimedShotOverridesReset();
      explosionsReset();
@@ -81,7 +81,7 @@ index 5fd9d07..09c9257 100644
  }
  
  // 0x477148
-@@ -2950,6 +2957,12 @@ static void _perform_drug_effect(Object* critter, Stat* stats, int* mods, bool i
+@@ -2966,6 +2973,12 @@ static void _perform_drug_effect(Object* critter, Stat* stats, int* mods, bool i
  // 0x479EE4
  static bool _drug_effect_allowed(Object* critter, const ProtoId& protoId)
  {
@@ -94,7 +94,7 @@ index 5fd9d07..09c9257 100644
      int index;
      DrugDescription* drugDescription;
      for (index = 0; index < ADDICTION_COUNT; index++) {
-@@ -3348,7 +3361,8 @@ static void performWithdrawalStart(Object* obj, Perk perk, const ProtoId& protoI
+@@ -3446,7 +3459,8 @@ static void performWithdrawalStart(Object* obj, Perk perk, const ProtoId& protoI
          }
      }
  
@@ -104,7 +104,7 @@ index 5fd9d07..09c9257 100644
      if (obj == gDude) {
          if (traitIsSelectedAndActive(TRAIT_CHEM_RELIANT)) {
              duration /= 2;
-@@ -3386,6 +3400,12 @@ static void performWithdrawalEnd(Object* obj, Perk perk)
+@@ -3484,6 +3498,12 @@ static void performWithdrawalEnd(Object* obj, Perk perk)
  // 0x47A5B4
  static int drugGetAddictionGvarByProtoId(const ProtoId& drugProtoId)
  {
@@ -117,7 +117,7 @@ index 5fd9d07..09c9257 100644
      for (int index = 0; index < ADDICTION_COUNT; index++) {
          DrugDescription* drugDescription = &(gDrugDescriptions[index]);
          if (ProtoId(drugDescription->drugPid) == drugProtoId) {
-@@ -3895,4 +3915,221 @@ SFALL_MEMORY_CALL(0x479A20, [](const ProgramValue* args, int) {
+@@ -4002,4 +4022,221 @@ SFALL_MEMORY_CALL(0x479A20, [](const ProgramValue* args, int) {
      return ProgramValue(containerGetTotalSize(static_cast<Object*>(sfallMemoryArgPointer(args[0]))));
  });
  
@@ -340,10 +340,10 @@ index 5fd9d07..09c9257 100644
 +
  } // namespace fallout
 diff --git a/src/item.h b/src/item.h
-index 7b54654..e8679a0 100644
+index d45f4ab..b9cf721 100644
 --- a/src/item.h
 +++ b/src/item.h
-@@ -181,6 +181,15 @@ int explosionGetMaxTargets();
+@@ -183,6 +183,15 @@ int explosionGetMaxTargets();
  void explosionSetMaxTargets(int maxTargets);
  bool itemIsHealing(const ProtoId& protoId);
  
@@ -360,18 +360,18 @@ index 7b54654..e8679a0 100644
  
  #endif /* ITEM_H */
 diff --git a/src/sfall_metarules.cc b/src/sfall_metarules.cc
-index f216ab1..4300fba 100644
+index d2eac5f..2f0ef88 100644
 --- a/src/sfall_metarules.cc
 +++ b/src/sfall_metarules.cc
-@@ -784,6 +784,7 @@ static void mf_intface_is_hidden(OpcodeContext& ctx);
+@@ -786,6 +786,7 @@ static void mf_get_current_inven_size(OpcodeContext& ctx);
+ static void mf_intface_hide(OpcodeContext& ctx);
+ static void mf_intface_is_hidden(OpcodeContext& ctx);
  static void mf_intface_show(OpcodeContext& ctx);
- static void mf_get_rest_on_map(OpcodeContext& ctx);
- static void mf_set_rest_on_map(OpcodeContext& ctx);
 +static void mf_set_drugs_data(OpcodeContext& ctx);
  static void mf_draw_image(OpcodeContext& ctx);
  static void mf_draw_image_scaled(OpcodeContext& ctx);
  static void mf_encounter_detection(OpcodeContext& ctx);
-@@ -936,7 +937,7 @@ const MetaruleInfo kMetarules[] = {
+@@ -941,7 +942,7 @@ const MetaruleInfo kMetarules[] = {
      { "set_car_intface_art", mf_set_car_intface_art, 1, 1, -1, { ARG_INT } },
      { "set_combat_free_move", mf_set_combat_free_move, 1, 1, -1, { ARG_INT } },
      { "set_cursor_mode", mf_set_cursor_mode, 1, 1, -1, { ARG_INT } },
@@ -380,8 +380,8 @@ index f216ab1..4300fba 100644
      // {"set_dude_obj",              mf_set_dude_obj,              1, 1, -1, {ARG_INT}},
      { "set_fake_perk_npc", mf_set_fake_perk_npc, 5, 5, -1, { ARG_OBJECT, ARG_STRING, ARG_INT, ARG_INT, ARG_STRING } },
      { "set_fake_trait_npc", mf_set_fake_trait_npc, 5, 5, -1, { ARG_OBJECT, ARG_STRING, ARG_INT, ARG_INT, ARG_STRING } },
-@@ -1227,6 +1228,27 @@ void mf_get_rest_on_map(OpcodeContext& ctx)
-     ctx.setReturn(sfallRestGet(ctx.arg(0).asInt(), elevation));
+@@ -1196,6 +1197,27 @@ void mf_intface_show(OpcodeContext& ctx)
+     interfaceBarShow();
  }
  
 +// set_drugs_data(type, pid, value): for a drug in sfall's DrugsFile, 0 its NumEffects, 1 its AddictTime.

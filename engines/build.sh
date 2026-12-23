@@ -139,6 +139,8 @@ build() {
     checkout "${src}" "${ENGINE_REPO}" "${ENGINE_REF}" "${engine_dir}/patches"
     prepare_em_cache
     mkdir -p "${build_dir}" "${out}"
+    # What an earlier build left must never pass for this one's: a loader and a binary of two builds do not start.
+    rm -f "${build_dir}/${ENGINE_OUTPUT}" "${build_dir}/${ENGINE_OUTPUT}.js" "${build_dir}/${ENGINE_OUTPUT}.wasm"
 
     local cmake_args=(
         -S /src -B /build
@@ -277,8 +279,10 @@ build_engine() {
             build fo1 fallout1 sdl2
             ;;
         fo2)
-            # Upstream ships its own toolchain file for the browser target.
-            build fo2 fallout2 sdl2,sdl2_mixer,zlib,ogg,vorbis -DCMAKE_TOOLCHAIN_FILE=/src/cmake/toolchain/Emscripten.cmake
+            # Upstream ships its own toolchain file for the browser target. It leaves the loader's .js to CMake, which
+            # the one in this container does not add.
+            build fo2 fallout2 sdl2,sdl2_mixer,zlib,ogg,vorbis -DCMAKE_TOOLCHAIN_FILE=/src/cmake/toolchain/Emscripten.cmake \
+                -DCMAKE_EXECUTABLE_SUFFIX_CXX=.js
             ;;
         vb)
             build vb vanburen sdl2,freetype

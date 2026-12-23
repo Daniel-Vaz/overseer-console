@@ -8,7 +8,7 @@ a new game and loading a save load it by name, and do not count. A load
 reports its slot (1-based) once it is complete, however it was asked for.
 ---
 diff --git a/src/loadsave.cc b/src/loadsave.cc
-index 71e643c..cf0c026 100644
+index 59273e9..81d7fde 100644
 --- a/src/loadsave.cc
 +++ b/src/loadsave.cc
 @@ -77,6 +77,8 @@
@@ -20,7 +20,7 @@ index 71e643c..cf0c026 100644
  #endif
  
  namespace fallout {
-@@ -2302,6 +2304,10 @@ static int lsgLoadGameInSlot(int slot)
+@@ -2305,6 +2307,10 @@ static int lsgLoadGameInSlot(int slot)
      // Overseer Console: and with a load.
      sfall_kb_page_keys_stale();
  
@@ -32,10 +32,10 @@ index 71e643c..cf0c026 100644
  }
  
 diff --git a/src/map.cc b/src/map.cc
-index 8b078df..557b0d9 100644
+index 62aef99..9062a86 100644
 --- a/src/map.cc
 +++ b/src/map.cc
-@@ -49,6 +49,13 @@
+@@ -51,6 +51,13 @@
  #include "window_manager_private.h"
  #include "worldmap.h"
  
@@ -49,7 +49,7 @@ index 8b078df..557b0d9 100644
  namespace fallout {
  
  const char* mapBuildPath(const char* name);
-@@ -897,6 +904,12 @@ int mapLoadById(Map map)
+@@ -910,6 +917,12 @@ int mapLoadById(Map map)
  
      wmMapMusicStart();
  

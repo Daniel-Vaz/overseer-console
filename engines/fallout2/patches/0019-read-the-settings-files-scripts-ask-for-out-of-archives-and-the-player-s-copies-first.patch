@@ -3,7 +3,7 @@ Read the settings files scripts ask for out of archives, and the player's copies
 Mods ship folders of their mods folder packed (mods\Foo.dat\foo.ini): sfall's ini calls now read such a file out of the archive on its path. The page's copies of settings files, under overseer\settings, are read in place of the game's, and a script's change to a file in an archive goes into such a copy. Scripts asking ddraw.ini whether unsafe scripting is on are told it is: the engine answers for the memory it knows whatever it says.
 ---
 diff --git a/src/config.cc b/src/config.cc
-index a88f3f6..98ffd22 100644
+index a113d83..4fdb90f 100644
 --- a/src/config.cc
 +++ b/src/config.cc
 @@ -13,6 +13,7 @@
@@ -70,10 +70,10 @@ index a88f3f6..98ffd22 100644
  //
  // 0x42C324
 diff --git a/src/config.h b/src/config.h
-index f1269a1..758e42d 100644
+index d244b91..2ffa8db 100644
 --- a/src/config.h
 +++ b/src/config.h
-@@ -76,6 +76,10 @@ inline bool configGetEnum(Config* config, const char* sectionKey, const char* ke
+@@ -81,6 +81,10 @@ inline bool configGetEnum(Config* config, const char* sectionKey, const char* ke
  bool configGetIntList(Config* config, const char* section, const char* key, int* arr, int count);
  bool configSetInt(Config* config, const char* sectionKey, const char* key, int value);
  bool configRead(Config* config, const char* filePath, bool isDb);
@@ -82,10 +82,10 @@ index f1269a1..758e42d 100644
 +// the path holds it.
 +bool configReadArchived(Config* config, const char* filePath);
  bool configWrite(Config* config, const char* filePath, bool isDb);
- bool configWriteEx(Config* config, const char* filePath, int flags);
+ bool configWriteEx(Config* config, const char* filePath, ConfigFlags flags);
  bool configGetDouble(Config* config, const char* sectionKey, const char* key, double* valuePtr);
 diff --git a/src/sfall_ini.cc b/src/sfall_ini.cc
-index b9f8e29..8786110 100644
+index 5f7ba91..06a21c4 100644
 --- a/src/sfall_ini.cc
 +++ b/src/sfall_ini.cc
 @@ -120,6 +120,53 @@ static std::string sfall_normalize_ini_cache_key(const char* iniFileName)

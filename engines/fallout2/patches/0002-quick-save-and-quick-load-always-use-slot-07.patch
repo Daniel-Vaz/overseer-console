@@ -9,7 +9,7 @@ read leaves the game as it is.
 Both tell the page how they went (engines/lib/overseer.js).
 ---
 diff --git a/src/loadsave.cc b/src/loadsave.cc
-index e1766d9..5be2d0a 100644
+index 1ff62c2..f77df3a 100644
 --- a/src/loadsave.cc
 +++ b/src/loadsave.cc
 @@ -69,6 +69,13 @@
@@ -35,7 +35,7 @@ index e1766d9..5be2d0a 100644
 +static void lsgReportQuick(int load, int outcome);
  static int _GetSlotList();
  static void loadSaveLoadSlotPage(int page);
- static void _ShowSlotList(int windowType);
+ static void _ShowSlotList(LoadSaveWindowType windowType);
 @@ -366,6 +376,10 @@ static FrmImage _loadsaveFrmImages[LOAD_SAVE_FRM_COUNT];
  static int quickSaveSlots = 0;
  static bool autoQuickSaveSlots = false;
@@ -47,11 +47,11 @@ index e1766d9..5be2d0a 100644
  static constexpr char kLoadSaveSlotDataSection[] = "POSITION";
  static constexpr char kLoadSaveSlotDataKey[] = "CurrentSlot";
  static constexpr char kLoadSaveSlotDataFile[] = "SAVEGAME\\slotdat.ini";
-@@ -517,6 +531,18 @@ int lsgSaveGame(int mode)
+@@ -517,6 +531,18 @@ int lsgSaveGame(LoadSaveMode mode)
      _ls_error_code = 0;
      _patches = settings.system.master_patches_path.c_str();
  
-+    if (mode == LOAD_SAVE_MODE_QUICK) {
++    if (mode == LoadSaveMode::Quick) {
 +        // Overseer Console: a quick save goes into slot 07, every time, without
 +        // asking. Whether it was made, the page says.
 +        if (lsgSaveInSlotAs(kQuickSaveSlot, "QUICKSAVE") != -1) {
@@ -66,12 +66,12 @@ index e1766d9..5be2d0a 100644
      // SFALL: skip slot selection if auto quicksave is enabled
      if (autoQuickSaveSlots) {
          _quick_done = true;
-@@ -1132,7 +1158,20 @@ int lsgLoadGame(int mode)
+@@ -1129,12 +1155,29 @@ int lsgLoadGame(LoadSaveMode mode)
      _ls_error_code = 0;
      _patches = settings.system.master_patches_path.c_str();
  
--    if (mode == LOAD_SAVE_MODE_QUICK && _quick_done) {
-+    if (mode == LOAD_SAVE_MODE_QUICK) {
+-    if (mode == LoadSaveMode::Quick && _quick_done) {
++    if (mode == LoadSaveMode::Quick) {
 +        // Overseer Console: a quick load comes from slot 07, every time,
 +        // without asking. With nothing there that can be loaded, nothing
 +        // happens but a word to the page; the game goes on.
@@ -85,12 +85,9 @@ index e1766d9..5be2d0a 100644
 +        int playerSlot = _slot_cursor;
 +        _slot_cursor = kQuickSaveSlot;
 +
-         int quickSaveWindowX = (screenGetWidth() - LS_WINDOW_WIDTH) / 2;
-         int quickSaveWindowY = (screenGetHeight() - LS_WINDOW_HEIGHT) / 2;
-         int window = windowCreate(quickSaveWindowX,
-@@ -1148,7 +1187,11 @@ int lsgLoadGame(int mode)
-             renderPresent();
-         }
+         // NOTE: Original game created a black window here to black out the screen
+         //  before quick-loading. Since the screen is faded out almost immediately
+         //  afterward during the load sequence anyway, it was removed
  
 -        if (lsgLoadGameInSlot(_slot_cursor) != -1) {
 +        int loaded = lsgLoadGameInSlot(_slot_cursor);
@@ -98,10 +95,10 @@ index e1766d9..5be2d0a 100644
 +        lsgReportQuick(1, loaded != -1 ? 1 : -1);
 +
 +        if (loaded != -1) {
-             if (window != -1) {
-                 windowDestroy(window);
-             }
-@@ -1637,18 +1680,23 @@ int lsgGetTotalSlotCount()
+             gameMouseSetCursor(MOUSE_CURSOR_ARROW);
+             return 1;
+         }
+@@ -1612,18 +1655,23 @@ int lsgGetTotalSlotCount()
      return saveLoadTotalSlots;
  }
  
@@ -131,7 +128,7 @@ index e1766d9..5be2d0a 100644
      _ls_error_code = 0;
      _patches = settings.system.master_patches_path.c_str();
  
-@@ -1665,7 +1713,7 @@ int lsgAutoSaveInSlot(int slot)
+@@ -1640,7 +1688,7 @@ int lsgAutoSaveInSlot(int slot)
  
      time_t now = time(nullptr);
      struct tm* local = localtime(&now);
@@ -140,7 +137,7 @@ index e1766d9..5be2d0a 100644
  
      int rc = -1;
      if (messageListInit(&gLoadSaveMessageList)) {
-@@ -1692,6 +1740,29 @@ int lsgAutoSaveInSlot(int slot)
+@@ -1667,6 +1715,29 @@ int lsgAutoSaveInSlot(int slot)
      return rc;
  }
  
@@ -168,5 +165,5 @@ index e1766d9..5be2d0a 100644
 +}
 +
  // 0x47D2E4
- static int lsgWindowInit(int windowType)
+ static int lsgWindowInit(LoadSaveWindowType windowType)
  {

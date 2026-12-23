@@ -3,7 +3,7 @@ Tell the scripts sfall's file system override is on, as the engine always has it
 FO2tweaks turns UseFileSystemOverride on in ddraw.ini where it reads 0, and asks for the game to be started again. The settings the engine always acts on are now a list, AllowUnsafeScripting with it.
 ---
 diff --git a/src/sfall_ini.cc b/src/sfall_ini.cc
-index 8786110..4fdf794 100644
+index 06a21c4..76688d3 100644
 --- a/src/sfall_ini.cc
 +++ b/src/sfall_ini.cc
 @@ -28,6 +28,17 @@ static constexpr const char* kSystemConfigFileNames[] = {

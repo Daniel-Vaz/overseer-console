@@ -7,10 +7,10 @@ dr_mp3 (public domain or MIT-0, vendored in third_party), and music is looked
 for as .mp3 after .acm, .wav and .ogg.
 ---
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index dd91c38..d40d86c 100644
+index e7178b1..b883a6a 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -184,6 +184,8 @@ set(FALLOUT_ENGINE_SOURCES
+@@ -186,6 +186,8 @@ set(FALLOUT_ENGINE_SOURCES
      "src/movie_lib.h"
      "src/movie.cc"
      "src/movie.h"
@@ -19,7 +19,7 @@ index dd91c38..d40d86c 100644
      "src/nevs.cc"
      "src/nevs.h"
      "src/obj_types.h"
-@@ -366,6 +368,9 @@ if(FALLOUT_AUDIO_OGG)
+@@ -368,6 +370,9 @@ if(FALLOUT_AUDIO_OGG)
      endif()
  endif()
  
@@ -79,10 +79,10 @@ index 636be1f..136b6cc 100644
              decodedInfo.channels = audioFileInfo.channels;
              decodedInfo.bitsPerSample = audioFileInfo.bitsPerSample;
 diff --git a/src/game_sound.cc b/src/game_sound.cc
-index 61916c6..733610c 100644
+index f39bd9b..9ec4299 100644
 --- a/src/game_sound.cc
 +++ b/src/game_sound.cc
-@@ -1864,7 +1864,7 @@ int _gsound_background_allocate(Sound** soundPtr, GameSoundStorageType storageTy
+@@ -1857,7 +1857,7 @@ int _gsound_background_allocate(Sound** soundPtr, GameSoundStorageType storageTy
  // 0x451B30 gsound_background_find_with_copy
  // CE: replace use of audioFile with newer audio system, and avoid the need to copy files from
  // music_path2 -> music_path1
@@ -91,7 +91,7 @@ index 61916c6..733610c 100644
  int gameSoundFindBackgroundSoundPath(char* dest, const char* src)
  {
      if (gGameSoundDebugEnabled) {
-@@ -1878,6 +1878,8 @@ int gameSoundFindBackgroundSoundPath(char* dest, const char* src)
+@@ -1871,6 +1871,8 @@ int gameSoundFindBackgroundSoundPath(char* dest, const char* src)
          ".wav",
          ".OGG",
          ".ogg",

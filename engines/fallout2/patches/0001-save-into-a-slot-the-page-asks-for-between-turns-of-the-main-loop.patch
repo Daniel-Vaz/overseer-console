@@ -11,10 +11,10 @@ The main loop also tells the page when it starts and when it ends: while
 it runs, a game is in progress.
 ---
 diff --git a/src/loadsave.cc b/src/loadsave.cc
-index c160d77..e1766d9 100644
+index 802d0d0..1ff62c2 100644
 --- a/src/loadsave.cc
 +++ b/src/loadsave.cc
-@@ -1637,6 +1637,61 @@ int lsgGetTotalSlotCount()
+@@ -1612,6 +1612,61 @@ int lsgGetTotalSlotCount()
      return saveLoadTotalSlots;
  }
  
@@ -74,14 +74,14 @@ index c160d77..e1766d9 100644
 +}
 +
  // 0x47D2E4
- static int lsgWindowInit(int windowType)
+ static int lsgWindowInit(LoadSaveWindowType windowType)
  {
 diff --git a/src/loadsave.h b/src/loadsave.h
-index 9700bc9..062cd1f 100644
+index f9c0c0c..aeaffc5 100644
 --- a/src/loadsave.h
 +++ b/src/loadsave.h
-@@ -20,6 +20,7 @@ int lsgSaveGame(int mode);
- int lsgLoadGame(int mode);
+@@ -15,6 +15,7 @@ int lsgSaveGame(LoadSaveMode mode);
+ int lsgLoadGame(LoadSaveMode mode);
  void lsgDevSetLoadGameSlot(int slot);
  int lsgGetTotalSlotCount();
 +int lsgAutoSaveInSlot(int slot);
@@ -89,7 +89,7 @@ index 9700bc9..062cd1f 100644
  int mapIdBeingLoaded();
  void lsgInit();
 diff --git a/src/main.cc b/src/main.cc
-index e5eb954..1e1a068 100644
+index 1a82f92..cb1707b 100644
 --- a/src/main.cc
 +++ b/src/main.cc
 @@ -9,6 +9,7 @@
@@ -100,7 +100,7 @@ index e5eb954..1e1a068 100644
  #include "content_config.h"
  #include "credits.h"
  #include "cycle.h"
-@@ -44,6 +45,13 @@
+@@ -46,6 +47,13 @@
  #include "word_wrap.h"
  #include "worldmap.h"
  
@@ -114,7 +114,7 @@ index e5eb954..1e1a068 100644
  namespace fallout {
  
  static bool falloutInit(int argc, char** argv);
-@@ -58,6 +66,7 @@ static void mainHandleDevEndgameRequests();
+@@ -60,6 +68,7 @@ static void mainHandleDevEndgameRequests();
  static void mainRequestDevEndgameIfNeeded();
  static void mainRunDevEndgameMovieIfNeeded();
  static void mainLoop();
@@ -122,7 +122,7 @@ index e5eb954..1e1a068 100644
  static void mainRunGameLoopAndCleanup();
  static void showDeath();
  static void _main_death_voiceover_callback();
-@@ -417,6 +426,10 @@ static void mainLoop()
+@@ -420,6 +429,10 @@ static void mainLoop()
  
      scriptsEnable();
  
@@ -131,17 +131,16 @@ index e5eb954..1e1a068 100644
 +#endif
 +
      while (_game_user_wants_to_quit == GAME_QUIT_REQUEST_NONE) {
-         sharedFpsLimiter.mark();
+         int keyCode = inputGetInput();
  
-@@ -441,11 +454,17 @@ static void mainLoop()
+@@ -442,10 +455,16 @@ static void mainLoop()
              _game_user_wants_to_quit = GAME_QUIT_REQUEST_MAIN_MENU;
          }
  
 +        mainAutosave();
 +
          renderFpsCounter();
-         renderPresent();
-         sharedFpsLimiter.throttle();
+         scheduler.finishUpdate();
      }
  
 +#if defined(__EMSCRIPTEN__)

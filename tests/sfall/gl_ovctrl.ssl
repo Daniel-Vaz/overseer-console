@@ -2,7 +2,7 @@
  * A global script for game.spec.ts: once, in the first game it starts in, it
  * puts a villager in the party next to the player and has a tough thug start
  * a fight; on each of the villager's turns the player plays the villager
- * (set_dude_obj, engines/fallout2/patches 0030), as gl_partycontrol does with
+ * (set_dude_obj, engines/fallout2/patches 0029), as gl_partycontrol does with
  * CombatControl Mode=2, and the player's own comes back at the turn's end.
  * Compiled with sfall's sslc: see docs/developing.md.
  */

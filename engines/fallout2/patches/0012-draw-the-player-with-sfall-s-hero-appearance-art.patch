@@ -1,10 +1,10 @@
 Draw the player with sfall's Hero Appearance art
 ---
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index d40d86c..40ac57b 100644
+index b883a6a..b3fee60 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -304,6 +304,8 @@ set(FALLOUT_PLATFORM_SOURCES
+@@ -306,6 +306,8 @@ set(FALLOUT_PLATFORM_SOURCES
      "src/sfall_filesystem.h"
      "src/sfall_global_vars.cc"
      "src/sfall_global_vars.h"
@@ -14,7 +14,7 @@ index d40d86c..40ac57b 100644
      "src/sfall_global_scripts.h"
      "src/sfall_ini.cc"
 diff --git a/src/art.cc b/src/art.cc
-index 017a14c..a472f80 100644
+index c4e36e5..4b6cfff 100644
 --- a/src/art.cc
 +++ b/src/art.cc
 @@ -18,6 +18,7 @@
@@ -83,7 +83,7 @@ index 017a14c..a472f80 100644
      cacheFree(&gArtCache);
  
      internal_free(_anon_alias);
-@@ -1606,6 +1644,20 @@ NamedCacheEntry::NamedCacheEntry(ArtPtr&& art)
+@@ -1618,6 +1656,20 @@ NamedCacheEntry::NamedCacheEntry(ArtPtr&& art)
  {
  }
  
@@ -105,10 +105,10 @@ index 017a14c..a472f80 100644
  {
      auto it = gNamedArtCache.find(path);
 diff --git a/src/art.h b/src/art.h
-index 1dc500b..d1e4d0e 100644
+index b2906dd..b9e7ff5 100644
 --- a/src/art.h
 +++ b/src/art.h
-@@ -46,6 +46,7 @@ extern Cache gArtCache;
+@@ -47,6 +47,7 @@ extern Cache gArtCache;
  
  class NamedCacheEntry;
  std::shared_ptr<NamedCacheEntry> artLockNamedFrameData(const char* path);
@@ -117,18 +117,18 @@ index 1dc500b..d1e4d0e 100644
  template <typename T>
  struct MapFrameIdToObjectType;
 diff --git a/src/character_editor.cc b/src/character_editor.cc
-index 7fa76ae..1bea449 100644
+index c4b5827..82fe3b8 100644
 --- a/src/character_editor.cc
 +++ b/src/character_editor.cc
-@@ -41,6 +41,7 @@
- #include "proto.h"
+@@ -43,6 +43,7 @@
+ #include "scheduler.h"
  #include "scripts.h"
  #include "settings.h"
 +#include "sfall_hero_appearance.h"
  #include "sfall_perks.h"
  #include "skill.h"
  #include "stat.h"
-@@ -164,8 +165,19 @@ enum Editor : int {
+@@ -167,8 +168,19 @@ enum Editor : int {
      EDITOR_FIRST_TRAIT,
      EDITOR_LAST_TRAIT = EDITOR_FIRST_TRAIT + TRAIT_COUNT - 1,
      EDITOR_BUTTONS_COUNT = EDITOR_FIRST_TRAIT + TRAIT_COUNT,
@@ -148,7 +148,7 @@ index 7fa76ae..1bea449 100644
  static constexpr int kMaxPerkOwed = 250;
  // nb. this is number of perks, not total perk ranks. This only prevents level ups from granting more perks.
  static constexpr int kMaxSelectablePerks = 37;
-@@ -286,6 +298,8 @@ static void characterEditorDrawName();
+@@ -289,6 +301,8 @@ static void characterEditorDrawName();
  static void characterEditorDrawDerivedStats();
  static void characterEditorDrawSkills(int a1);
  static void characterEditorDrawCard();
@@ -157,7 +157,7 @@ index 7fa76ae..1bea449 100644
  static int characterEditorEditName();
  static void _PrintName(unsigned char* buf, int pitch);
  static int characterEditorEditAge();
-@@ -857,6 +871,23 @@ static bool characterEditorOwedPerkLevelsInitialized;
+@@ -860,6 +874,23 @@ static bool characterEditorOwedPerkLevelsInitialized;
  static unsigned char gCharacterEditorIsSkillsFirstDraw;
  
  static FrmImage _editorBackgroundFrmImage;
@@ -181,7 +181,7 @@ index 7fa76ae..1bea449 100644
  static FrmImage _editorFrmImages[EDITOR_GRAPHIC_COUNT];
  static FrmImage _perkDialogBackgroundFrmImage;
  
-@@ -910,6 +941,12 @@ int characterEditorShow(bool isCreationMode)
+@@ -911,6 +942,12 @@ int characterEditorShow(bool isCreationMode)
  
          convertMouseWheelToArrowKey(&keyCode);
  
@@ -261,7 +261,7 @@ index 7fa76ae..1bea449 100644
  
      fontSetCurrent(101);
  
-@@ -2414,7 +2468,7 @@ static void characterEditorDrawPcStats()
+@@ -2417,7 +2471,7 @@ static void characterEditorDrawPcStats()
  
      fontSetCurrent(101);
  
@@ -270,7 +270,7 @@ index 7fa76ae..1bea449 100644
  
      // LEVEL
      y = 280;
-@@ -2516,7 +2570,7 @@ static void characterEditorDrawPrimaryStat(Stat stat, bool animate, int previous
+@@ -2519,7 +2573,7 @@ static void characterEditorDrawPrimaryStat(Stat stat, bool animate, int previous
  
          characterEditorDrawBigNumber(58, gCharacterEditorPrimaryStatY[stat], flags, value, previousValue, gCharacterEditorWindow);
  
@@ -279,7 +279,7 @@ index 7fa76ae..1bea449 100644
  
          messageListItemId = critterGetStat(gDude, stat) + 199;
          if (messageListItemId > 210) {
-@@ -2528,7 +2582,7 @@ static void characterEditorDrawPrimaryStat(Stat stat, bool animate, int previous
+@@ -2531,7 +2585,7 @@ static void characterEditorDrawPrimaryStat(Stat stat, bool animate, int previous
      } else {
          value = critterGetStat(gDude, stat);
          characterEditorDrawBigNumber(58, gCharacterEditorPrimaryStatY[stat], 0, value, 0, gCharacterEditorWindow);
@@ -288,7 +288,7 @@ index 7fa76ae..1bea449 100644
  
          value = critterGetStat(gDude, stat);
          if (value > 10) {
-@@ -2670,7 +2724,7 @@ static void characterEditorDrawDerivedStats()
+@@ -2673,7 +2727,7 @@ static void characterEditorDrawDerivedStats()
  
      y = 46;
  
@@ -297,7 +297,7 @@ index 7fa76ae..1bea449 100644
  
      // Hit Points
      if (characterEditorSelectedItem == EDITOR_HIT_POINTS) {
-@@ -2789,7 +2843,7 @@ static void characterEditorDrawDerivedStats()
+@@ -2792,7 +2846,7 @@ static void characterEditorDrawDerivedStats()
  
      y = 179;
  
@@ -306,7 +306,7 @@ index 7fa76ae..1bea449 100644
  
      // Armor Class
      if (characterEditorSelectedItem == EDITOR_FIRST_DERIVED_STAT + EDITOR_DERIVED_STAT_ARMOR_CLASS) {
-@@ -2977,30 +3031,31 @@ static void characterEditorDrawSkills(int a1)
+@@ -2980,30 +3034,31 @@ static void characterEditorDrawSkills(int a1)
          gCharacterEditorSliderPlusBtn = -1;
      }
  
@@ -345,7 +345,7 @@ index 7fa76ae..1bea449 100644
              gCharacterEditorIsSkillsFirstDraw = 0;
          }
      }
-@@ -3026,12 +3081,12 @@ static void characterEditorDrawSkills(int a1)
+@@ -3029,12 +3084,12 @@ static void characterEditorDrawSkills(int a1)
          }
  
          str = skillGetName(skill);
@@ -360,7 +360,7 @@ index 7fa76ae..1bea449 100644
  
          y += fontGetLineHeight() + 1;
      }
-@@ -3045,14 +3100,14 @@ static void characterEditorDrawSkills(int a1)
+@@ -3048,14 +3103,14 @@ static void characterEditorDrawSkills(int a1)
              _editorFrmImages[EDITOR_GRAPHIC_SLIDER].getWidth(),
              _editorFrmImages[EDITOR_GRAPHIC_SLIDER].getHeight(),
              _editorFrmImages[EDITOR_GRAPHIC_SLIDER].getWidth(),
@@ -377,7 +377,7 @@ index 7fa76ae..1bea449 100644
                      gCharacterEditorSkillValueAdjustmentSliderY - 7,
                      _editorFrmImages[EDITOR_GRAPHIC_SLIDER_PLUS_ON].getWidth(),
                      _editorFrmImages[EDITOR_GRAPHIC_SLIDER_PLUS_ON].getHeight(),
-@@ -3070,7 +3125,7 @@ static void characterEditorDrawSkills(int a1)
+@@ -3073,7 +3128,7 @@ static void characterEditorDrawSkills(int a1)
              if (gCharacterEditorSliderMinusBtn == -1) {
                  gCharacterEditorSliderMinusBtn = buttonCreate(
                      gCharacterEditorWindow,
@@ -386,7 +386,7 @@ index 7fa76ae..1bea449 100644
                      gCharacterEditorSkillValueAdjustmentSliderY + 4 - 12 + _editorFrmImages[EDITOR_GRAPHIC_SLIDER_MINUS_ON].getHeight(),
                      _editorFrmImages[EDITOR_GRAPHIC_SLIDER_MINUS_ON].getWidth(),
                      _editorFrmImages[EDITOR_GRAPHIC_SLIDER_MINUS_OFF].getHeight(),
-@@ -3093,6 +3148,12 @@ static void characterEditorDrawCard()
+@@ -3096,6 +3151,12 @@ static void characterEditorDrawCard()
  {
      const auto item = characterEditorSelectedItem;
  
@@ -399,7 +399,7 @@ index 7fa76ae..1bea449 100644
      if (item < EDITOR_FIRST_PRIMARY_STAT || item > EDITOR_LAST_TRAIT) {
          return;
      }
-@@ -3101,7 +3162,7 @@ static void characterEditorDrawCard()
+@@ -3104,7 +3165,7 @@ static void characterEditorDrawCard()
      constexpr int CARD_X = 345;
      constexpr int CARD_Y = 267;
  
@@ -408,7 +408,7 @@ index 7fa76ae..1bea449 100644
  
      auto drawMsgCard = [&](SkillDexFrmId fid, int titleId, int descId) {
          const char* title = getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, titleId);
-@@ -3488,6 +3549,7 @@ static int characterEditorEditAge()
+@@ -3485,6 +3546,7 @@ static int characterEditorEditAge()
  static void characterEditorEditGender()
  {
      char* text;
@@ -416,7 +416,7 @@ index 7fa76ae..1bea449 100644
  
      int windowWidth = _editorFrmImages[EDITOR_GRAPHIC_CHARWIN].getWidth();
      int windowHeight = _editorFrmImages[EDITOR_GRAPHIC_CHARWIN].getHeight();
-@@ -3625,6 +3687,18 @@ static void characterEditorEditGender()
+@@ -3619,6 +3681,18 @@ static void characterEditorEditGender()
  
      characterEditorDrawGender();
      windowDestroy(win);
@@ -435,22 +435,22 @@ index 7fa76ae..1bea449 100644
  }
  
  // 0x4379BC StatButton
-@@ -4719,9 +4793,43 @@ static void characterEditorRegisterInfoAreas()
+@@ -4707,9 +4781,43 @@ static void characterEditorRegisterInfoAreas()
  
-     buttonCreate(gCharacterEditorWindow, 191, 41, 122, 110, -1, -1, 528, -1, nullptr, nullptr, nullptr, 0);
-     buttonCreate(gCharacterEditorWindow, 191, 175, 122, 135, -1, -1, 529, -1, nullptr, nullptr, nullptr, 0);
--    buttonCreate(gCharacterEditorWindow, 376, 5, 223, 20, -1, -1, 530, -1, nullptr, nullptr, nullptr, 0);
--    buttonCreate(gCharacterEditorWindow, 370, 27, 223, 195, -1, -1, 531, -1, nullptr, nullptr, nullptr, 0);
--    buttonCreate(gCharacterEditorWindow, 396, 228, 171, 25, -1, -1, 532, -1, nullptr, nullptr, nullptr, 0);
-+    buttonCreate(gCharacterEditorWindow, characterEditorSkillsX(376, 444), 5, characterEditorSkillsX(223, 155), 20, -1, -1, 530, -1, nullptr, nullptr, nullptr, 0);
-+    buttonCreate(gCharacterEditorWindow, characterEditorSkillsX(370, 446), 27, characterEditorSkillsX(223, 157), 195, -1, -1, 531, -1, nullptr, nullptr, nullptr, 0);
-+    buttonCreate(gCharacterEditorWindow, characterEditorSkillsX(396, 426), 228, 171, 25, -1, -1, 532, -1, nullptr, nullptr, nullptr, 0);
+     buttonCreate(gCharacterEditorWindow, 191, 41, 122, 110, -1, -1, 528, -1, nullptr, nullptr, nullptr, BUTTON_FLAG_NONE);
+     buttonCreate(gCharacterEditorWindow, 191, 175, 122, 135, -1, -1, 529, -1, nullptr, nullptr, nullptr, BUTTON_FLAG_NONE);
+-    buttonCreate(gCharacterEditorWindow, 376, 5, 223, 20, -1, -1, 530, -1, nullptr, nullptr, nullptr, BUTTON_FLAG_NONE);
+-    buttonCreate(gCharacterEditorWindow, 370, 27, 223, 195, -1, -1, 531, -1, nullptr, nullptr, nullptr, BUTTON_FLAG_NONE);
+-    buttonCreate(gCharacterEditorWindow, 396, 228, 171, 25, -1, -1, 532, -1, nullptr, nullptr, nullptr, BUTTON_FLAG_NONE);
++    buttonCreate(gCharacterEditorWindow, characterEditorSkillsX(376, 444), 5, characterEditorSkillsX(223, 155), 20, -1, -1, 530, -1, nullptr, nullptr, nullptr, BUTTON_FLAG_NONE);
++    buttonCreate(gCharacterEditorWindow, characterEditorSkillsX(370, 446), 27, characterEditorSkillsX(223, 157), 195, -1, -1, 531, -1, nullptr, nullptr, nullptr, BUTTON_FLAG_NONE);
++    buttonCreate(gCharacterEditorWindow, characterEditorSkillsX(396, 426), 228, 171, 25, -1, -1, 532, -1, nullptr, nullptr, nullptr, BUTTON_FLAG_NONE);
 +
 +    // SFALL: Hero Appearance: the race and style headings, and their arrows
 +    // when a character is made.
 +    if (heroAppearanceEnabled()) {
-+        buttonCreate(gCharacterEditorWindow, 332, 0, 82, 32, -1, -1, HERO_RACE_BTN_CODE, -1, nullptr, nullptr, nullptr, 0);
-+        buttonCreate(gCharacterEditorWindow, 332, 226, 82, 32, -1, -1, HERO_STYLE_BTN_CODE, -1, nullptr, nullptr, nullptr, 0);
++        buttonCreate(gCharacterEditorWindow, 332, 0, 82, 32, -1, -1, HERO_RACE_BTN_CODE, -1, nullptr, nullptr, nullptr, BUTTON_FLAG_NONE);
++        buttonCreate(gCharacterEditorWindow, 332, 226, 82, 32, -1, -1, HERO_STYLE_BTN_CODE, -1, nullptr, nullptr, nullptr, BUTTON_FLAG_NONE);
 +
 +        if (gCharacterEditorIsCreationMode && (heroAppearanceHasRaces() || heroAppearanceHasStyles())) {
 +            // Left up and down, right up and down.
@@ -482,7 +482,7 @@ index 7fa76ae..1bea449 100644
  }
  
  // copy character to editor
-@@ -4941,6 +5049,124 @@ static int characterEditorDrawCardWithOptions(const SkillDexFrmId& frmId, const
+@@ -4937,6 +5045,124 @@ static int characterEditorDrawCardWithOptions(const SkillDexFrmId& frmId, const
      return 0;
  }
  
@@ -607,7 +607,7 @@ index 7fa76ae..1bea449 100644
  // 0x43AE8
  static void characterEditorHandleFolderButtonPressed()
  {
-@@ -5200,7 +5426,7 @@ static void characterEditorHandleAdjustSkillButtonPressed(int keyCode)
+@@ -5194,7 +5420,7 @@ static void characterEditorHandleAdjustSkillButtonPressed(int keyCode)
                  flags = 0;
              }
  
@@ -616,7 +616,7 @@ index 7fa76ae..1bea449 100644
  
              windowRefresh(gCharacterEditorWindow);
          }
-@@ -5317,7 +5543,7 @@ static void characterEditorDrawOptionalTraits()
+@@ -5310,7 +5536,7 @@ static void characterEditorDrawOptionalTraits()
          selectedTrait = static_cast<Trait>(characterEditorSelectedItem - EDITOR_FIRST_TRAIT);
      }
  
@@ -625,7 +625,7 @@ index 7fa76ae..1bea449 100644
  
      fontSetCurrent(101);
  
-@@ -7086,7 +7312,7 @@ static void characterEditorFolderViewScroll(int direction)
+@@ -7084,7 +7310,7 @@ static void characterEditorFolderViewScroll(int direction)
  
      if (characterEditorSelectedItem >= EDITOR_PERK_KARMA_KILLS && characterEditorSelectedItem < EDITOR_HIT_POINTS) {
          blitBufferToBuffer(
@@ -635,10 +635,10 @@ index 7fa76ae..1bea449 100644
              170,
              640,
 diff --git a/src/critter.cc b/src/critter.cc
-index c392082..4abb65c 100644
+index b802d48..4151a3a 100644
 --- a/src/critter.cc
 +++ b/src/critter.cc
-@@ -29,6 +29,7 @@
+@@ -32,6 +32,7 @@
  #include "random.h"
  #include "reaction.h"
  #include "scripts.h"
@@ -646,7 +646,7 @@ index c392082..4abb65c 100644
  #include "sfall_object_name.h"
  #include "sfall_script_hooks.h"
  #include "skill.h"
-@@ -1069,7 +1070,12 @@ int gcdLoad(const char* path)
+@@ -1071,7 +1072,12 @@ int gcdLoad(const char* path)
      proto->critter.data.experience = 0;
      proto->critter.data.killType = KILL_TYPE_MAN;
  
@@ -659,7 +659,7 @@ index c392082..4abb65c 100644
      return 0;
  }
  
-@@ -1136,6 +1142,9 @@ int gcdSave(const char* path)
+@@ -1138,6 +1144,9 @@ int gcdSave(const char* path)
          return -1;
      }
  
@@ -697,10 +697,10 @@ index d9b4865..8ae8896 100644
  }
  
 diff --git a/src/game_sound.cc b/src/game_sound.cc
-index 733610c..b084b58 100644
+index 9ec4299..a2d92b7 100644
 --- a/src/game_sound.cc
 +++ b/src/game_sound.cc
-@@ -1477,6 +1477,11 @@ char* sfxBuildCharName(Object* a1, AnimationType anim, CharacterSoundEffect soun
+@@ -1472,6 +1472,11 @@ char* sfxBuildCharName(Object* a1, AnimationType anim, CharacterSoundEffect soun
          return nullptr;
      }
  
@@ -713,10 +713,10 @@ index 733610c..b084b58 100644
      WeaponAnimation weaponAnimation = weaponAnimationIsValid(static_cast<int>(soundEffect)) ? static_cast<WeaponAnimation>(soundEffect) : WeaponAnimation::None;
  
 diff --git a/src/interpreter_extra.cc b/src/interpreter_extra.cc
-index dbeb474..1894183 100644
+index fd531b5..1988e0d 100644
 --- a/src/interpreter_extra.cc
 +++ b/src/interpreter_extra.cc
-@@ -41,6 +41,7 @@
+@@ -42,6 +42,7 @@
  #include "scripts.h"
  #include "settings.h"
  #include "sfall_config.h"
@@ -724,7 +724,7 @@ index dbeb474..1894183 100644
  #include "sfall_opcodes.h"
  #include "sfall_script_hooks.h"
  #include "skill.h"
-@@ -2065,6 +2066,9 @@ static void opMetarule3(Program* program)
+@@ -2062,6 +2063,9 @@ static void opMetarule3(Program* program)
                  frameId = FrmId(frameId).frameId();
              }
  
@@ -734,7 +734,7 @@ index dbeb474..1894183 100644
              const FrmId frmId = FrmId(obj);
              const FrmId newFrmId = FrmId(frmId.objectType(),
                  frameId,
-@@ -4736,7 +4740,8 @@ static void opGetObjectFid(Program* program)
+@@ -4772,7 +4776,8 @@ static void opGetObjectFid(Program* program)
  
      int fid = 0;
      if (object != nullptr) {
@@ -745,18 +745,18 @@ index dbeb474..1894183 100644
          scriptPredefinedError(program, "obj_art_fid", SCRIPT_ERROR_OBJECT_IS_NULL);
      }
 diff --git a/src/inventory.cc b/src/inventory.cc
-index 50d7358..d6a896e 100644
+index f15fd38..2e77074 100644
 --- a/src/inventory.cc
 +++ b/src/inventory.cc
-@@ -46,6 +46,7 @@
- #include "reaction.h"
+@@ -47,6 +47,7 @@
+ #include "scheduler.h"
  #include "scripts.h"
  #include "settings.h"
 +#include "sfall_hero_appearance.h"
  #include "sfall_script_hooks.h"
  #include "skill.h"
  #include "stat.h"
-@@ -1599,6 +1600,11 @@ FrmId inventoryComputeCritterFrmId(Object* critter, const ProtoId& baseProtoId,
+@@ -1661,6 +1662,11 @@ FrmId inventoryComputeCritterFrmId(Object* critter, const ProtoId& baseProtoId,
          }
      }
  
@@ -768,7 +768,7 @@ index 50d7358..d6a896e 100644
      WeaponAnimation animationCode = WeaponAnimation::None;
      Object* itemInHand = activeHand == HAND_RIGHT ? rightHandItem : leftHandItem;
      if (itemInHand != nullptr) {
-@@ -3916,6 +3922,9 @@ int inventoryEquipFunc(Object* critter, Object* item, Hand handIndex, bool anima
+@@ -4014,6 +4020,9 @@ int inventoryEquipFunc(Object* critter, Object* item, Hand handIndex, bool anima
          }
  
          if (critter == gDude) {
@@ -779,7 +779,7 @@ index 50d7358..d6a896e 100644
                  const CritterFrmId frmId = CritterFrmId(baseFrameId, ANIM_STAND, FrmId(critter).weaponAnimation(), critter->rotation + 1);
                  animationRegisterSetFrmId(critter, frmId, 0);
 diff --git a/src/loadsave.cc b/src/loadsave.cc
-index d53b050..66ab83b 100644
+index f2b8f11..3e17517 100644
 --- a/src/loadsave.cc
 +++ b/src/loadsave.cc
 @@ -55,6 +55,7 @@
@@ -790,7 +790,7 @@ index d53b050..66ab83b 100644
  #include "skill.h"
  #include "stat.h"
  #include "string_utils.h"
-@@ -2285,6 +2286,9 @@ static int lsgLoadGameInSlot(int slot)
+@@ -2288,6 +2289,9 @@ static int lsgLoadGameInSlot(int slot)
  
      _loadingGame = false;
  
@@ -801,10 +801,10 @@ index d53b050..66ab83b 100644
      sfall_gl_scr_exec_start_proc();
      // SFALL: Call "after start" event
 diff --git a/src/main.cc b/src/main.cc
-index 1e1a068..6773481 100644
+index cb1707b..7dce3e6 100644
 --- a/src/main.cc
 +++ b/src/main.cc
-@@ -37,6 +37,7 @@
+@@ -39,6 +39,7 @@
  #include "settings.h"
  #include "sfall_callbacks.h"
  #include "sfall_global_scripts.h"
@@ -812,7 +812,7 @@ index 1e1a068..6773481 100644
  #include "svga.h"
  #include "text_font.h"
  #include "window.h"
-@@ -159,6 +160,10 @@ int falloutMain(int argc, char** argv)
+@@ -161,6 +162,10 @@ int falloutMain(int argc, char** argv)
                      _main_load_new(mapNameCopy);
                      free(mapNameCopy);
  
@@ -824,18 +824,18 @@ index 1e1a068..6773481 100644
                      sfall_gl_scr_exec_start_proc();
                      // SFALL: Call "after loading" event
 diff --git a/src/object.cc b/src/object.cc
-index 48c7da5..4ac9654 100644
+index c72dd48..10d7ecf 100644
 --- a/src/object.cc
 +++ b/src/object.cc
-@@ -28,6 +28,7 @@
- #include "proto_instance.h"
+@@ -30,6 +30,7 @@
  #include "scripts.h"
  #include "settings.h"
+ #include "stat.h"
 +#include "sfall_hero_appearance.h"
  #include "svga.h"
  #include "text_object.h"
  #include "tile.h"
-@@ -3692,7 +3693,10 @@ int _obj_save_dude(File* stream)
+@@ -3739,7 +3740,10 @@ int _obj_save_dude(File* stream)
      gDude->flags &= ~OBJECT_NO_SAVE;
      gDude->sid = -1;
  
@@ -847,10 +847,10 @@ index 48c7da5..4ac9654 100644
      gDude->sid = field_78;
      gDude->flags |= OBJECT_NO_SAVE;
 diff --git a/src/proto.cc b/src/proto.cc
-index 866c3b8..eaf780c 100644
+index d7a32c7..ba00352 100644
 --- a/src/proto.cc
 +++ b/src/proto.cc
-@@ -21,6 +21,7 @@
+@@ -25,6 +25,7 @@
  #include "perk.h"
  #include "pipboy.h"
  #include "settings.h"
@@ -858,7 +858,7 @@ index 866c3b8..eaf780c 100644
  #include "skill.h"
  #include "stat.h"
  #include "trait.h"
-@@ -887,7 +888,8 @@ int _proto_dude_update_gender()
+@@ -927,7 +928,8 @@ int _proto_dude_update_gender()
          frmId = _art_vault_person_nums[nativeLook][GENDER_FEMALE];
      }
  
@@ -1591,10 +1591,10 @@ index 0000000..ab1129e
 +
 +#endif /* FALLOUT_SFALL_HERO_APPEARANCE_H_ */
 diff --git a/src/sfall_opcodes.cc b/src/sfall_opcodes.cc
-index 3230d4a..f475dee 100644
+index 5679bf6..3a7e590 100644
 --- a/src/sfall_opcodes.cc
 +++ b/src/sfall_opcodes.cc
-@@ -45,6 +45,7 @@
+@@ -47,6 +47,7 @@
  #include "sfall_filesystem.h"
  #include "sfall_global_scripts.h"
  #include "sfall_global_vars.h"
@@ -1602,7 +1602,7 @@ index 3230d4a..f475dee 100644
  #include "sfall_ini.h"
  #include "sfall_kb_helpers.h"
  #include "sfall_lists.h"
-@@ -2586,13 +2587,13 @@ static void op_fs_resize(Program* program)
+@@ -2664,13 +2665,13 @@ static void op_fs_resize(Program* program)
  static void op_set_hero_style(Program* program)
  {
      int style = programStackPopInteger(program);
@@ -1619,7 +1619,7 @@ index 3230d4a..f475dee 100644
  
  // set_weapon_knockback, set_target_knockback, set_attacker_knockback
 diff --git a/src/xfile.cc b/src/xfile.cc
-index 546a02e..c74b5b6 100644
+index 1985295..9205a40 100644
 --- a/src/xfile.cc
 +++ b/src/xfile.cc
 @@ -200,6 +200,26 @@ XFile* xfileOpenMemory(const void* data, size_t size)
@@ -1650,7 +1650,7 @@ index 546a02e..c74b5b6 100644
  int xfilePrintFormatted(XFile* stream, const char* format, ...)
  {
 diff --git a/src/xfile.h b/src/xfile.h
-index 80e40b7..b4fd5cc 100644
+index 1a53893..5ae5105 100644
 --- a/src/xfile.h
 +++ b/src/xfile.h
 @@ -60,6 +60,7 @@ typedef struct XList {

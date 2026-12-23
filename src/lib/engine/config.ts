@@ -89,6 +89,23 @@ const IMPROVEMENTS: readonly (readonly [section: string, key: string, improved: 
   ['qol', 'walk_when_sneaking', 1, 0],
 ];
 
+/**
+ * What the engine has added since and starts with (or takes over from a mod's
+ * ddraw.ini, the world map), left off unless the game's own settings file
+ * says otherwise: these change how a game looks or answers a click, which the
+ * console does not do unasked.
+ */
+const LEFT_OFF: readonly (readonly [section: string, key: string])[] = [
+  // A larger world map, in a frame of the engine's own.
+  ['ui', 'expand_world_map'],
+  // In combat, a mark on the hex where a walk runs out of action points.
+  ['qol', 'move_landing_marker'],
+  // A click on a foe out of reach walks up to it and strikes.
+  ['qol', 'melee_move_and_attack'],
+  // Game speeds on CTRL and the numeric keypad: the console has fast forward, and shows it.
+  ['speed', 'enabled'],
+];
+
 /** The load order of Fallout 2's mods folder. */
 export const MODS_ORDER = 'mods/mods_order.txt';
 
@@ -366,6 +383,7 @@ export function buildConfigFiles({
     if (def.engineData === 'improved') {
       for (const [section, key, improved, original] of IMPROVEMENTS) ini.set(section, key, improvements ? improved : original);
     }
+    for (const [section, key] of LEFT_OFF) ini.setDefault(section, key, 0);
     // Lighting things up comes with the engine's own script, wherever that is
     // loaded. Other settings a game or a mod brought for it stand.
     if (wantsEngineData(game, improvements)) {

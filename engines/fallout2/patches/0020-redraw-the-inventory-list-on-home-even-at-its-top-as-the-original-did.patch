@@ -3,10 +3,10 @@ Redraw the inventory list on Home even at its top, as the original did
 Inventory Filter moves items out of the list and presses Home to show what is left.
 ---
 diff --git a/src/inventory.cc b/src/inventory.cc
-index f8e0c85..29060bf 100644
+index ba1f3c0..1f7d078 100644
 --- a/src/inventory.cc
 +++ b/src/inventory.cc
-@@ -1117,14 +1117,16 @@ static void inventoryScrollerRedrawBarterTables(const InventoryScroller& scrolle
+@@ -1128,14 +1128,16 @@ static void inventoryScrollerRedrawBarterTables(const InventoryScroller& scrolle
      barterDisplayTables(barterContext->win, barterContext->playerTable, barterContext->bartererTable, -1);
  }
  
@@ -25,7 +25,7 @@ index f8e0c85..29060bf 100644
          return;
      }
  
-@@ -1183,7 +1185,7 @@ static void inventoryScrollerHandleInput(const InventoryScroller& scroller, int
+@@ -1194,7 +1196,7 @@ static void inventoryScrollerHandleInput(const InventoryScroller& scroller, int
      } else if (scroller.keyPageDown != -1 && keyCode == scroller.keyPageDown) {
          inventoryScrollerPage(scroller, 1);
      } else if (scroller.keyHome != -1 && keyCode == scroller.keyHome) {

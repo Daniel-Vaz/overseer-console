@@ -55,7 +55,7 @@ index 478dd3d..d9b4865 100644
      }
  
 diff --git a/src/loadsave.cc b/src/loadsave.cc
-index 5be2d0a..d53b050 100644
+index f77df3a..f2b8f11 100644
 --- a/src/loadsave.cc
 +++ b/src/loadsave.cc
 @@ -52,6 +52,7 @@
@@ -66,7 +66,7 @@ index 5be2d0a..d53b050 100644
  #include "sfall_global_scripts.h"
  #include "sfall_global_vars.h"
  #include "skill.h"
-@@ -2119,6 +2120,24 @@ static int lsgPerformSaveGame()
+@@ -2094,6 +2095,24 @@ static int lsgPerformSaveGame()
          }
      }
  
@@ -91,9 +91,9 @@ index 5be2d0a..d53b050 100644
      char ceSavePath[COMPAT_MAX_PATH];
      snprintf(ceSavePath, sizeof(ceSavePath), "%s\\SAVEGAME\\SLOT%.2d\\ce.sav", _patches, _slot_cursor + 1);
      if (!ceSaveGameData(ceSavePath)) {
-@@ -2237,6 +2256,17 @@ static int lsgLoadGameInSlot(int slot)
-         }
-     }
+@@ -2238,6 +2257,17 @@ static int lsgLoadGameInSlot(int slot)
+     // found by the effects).
+     drugEffectEventsRestorePids();
  
 +    // SFALL: Load sfallfs.sav.
 +    snprintf(_gmpath, sizeof(_gmpath), "%s\\%s%.2d\\%s", "SAVEGAME", "SLOT", _slot_cursor + 1, "sfallfs.sav");
@@ -586,10 +586,10 @@ index 2316673..19f389f 100644
  } // namespace fallout
  
 diff --git a/src/sfall_opcodes.cc b/src/sfall_opcodes.cc
-index a4bfae5..41fa4f2 100644
+index 3963226..7c0ca68 100644
 --- a/src/sfall_opcodes.cc
 +++ b/src/sfall_opcodes.cc
-@@ -2479,8 +2479,7 @@ static void op_fs_create(Program* program)
+@@ -2557,8 +2557,7 @@ static void op_fs_create(Program* program)
  {
      int size = programStackPopInteger(program);
      char* path = programStackPopString(program);
@@ -599,7 +599,7 @@ index a4bfae5..41fa4f2 100644
  }
  
  static void op_fs_delete(Program* program)
-@@ -2489,6 +2488,100 @@ static void op_fs_delete(Program* program)
+@@ -2567,6 +2566,100 @@ static void op_fs_delete(Program* program)
      sfallFileSystemDelete(id);
  }
  
@@ -700,7 +700,7 @@ index a4bfae5..41fa4f2 100644
  static void op_set_hero_style(Program* program)
  {
      int style = programStackPopInteger(program);
-@@ -2919,21 +3012,35 @@ void sfallOpcodesInit()
+@@ -3005,21 +3098,35 @@ void sfallOpcodesInit()
      // 0x81f9 - int   fs_find(string path)
      interpreterRegisterOpcode(0x81f9, op_fs_find);
      // 0x81fa - void  fs_write_byte(int id, int data)
@@ -737,7 +737,7 @@ index a4bfae5..41fa4f2 100644
      // 0x8204 - int  get_proto_data(int pid, int offset)
      interpreterRegisterOpcode(0x8204, op_get_proto_data);
 diff --git a/src/xfile.cc b/src/xfile.cc
-index 1e6c712..546a02e 100644
+index e7c7b49..1985295 100644
 --- a/src/xfile.cc
 +++ b/src/xfile.cc
 @@ -5,6 +5,8 @@
@@ -750,10 +750,10 @@ index 1e6c712..546a02e 100644
  #include <direct.h>
  #else
 @@ -58,6 +60,11 @@ int xfileClose(XFile* stream)
-     case XFILE_TYPE_GZFILE:
+     case XFileType::GZFile:
          rc = gzclose(stream->gzfile);
          break;
-+    case XFILE_TYPE_MEMORY:
++    case XFileType::Memory:
 +        free(stream->memory->data);
 +        free(stream->memory);
 +        rc = 0;
@@ -792,7 +792,7 @@ index 1e6c712..546a02e 100644
 +    memory->size = static_cast<long>(size);
 +    memory->pos = 0;
 +
-+    stream->type = XFILE_TYPE_MEMORY;
++    stream->type = XFileType::Memory;
 +    stream->memory = memory;
 +    return stream;
 +}
@@ -801,30 +801,30 @@ index 1e6c712..546a02e 100644
  int xfilePrintFormatted(XFile* stream, const char* format, ...)
  {
 @@ -193,6 +232,9 @@ int xfilePrintFormattedArgs(XFile* stream, const char* format, va_list args)
-     case XFILE_TYPE_GZFILE:
+     case XFileType::GZFile:
          rc = gzvprintf(stream->gzfile, format, args);
          break;
-+    case XFILE_TYPE_MEMORY:
++    case XFileType::Memory:
 +        rc = -1;
 +        break;
      default:
          rc = vfprintf(stream->file, format, args);
          break;
 @@ -215,6 +257,9 @@ int xfileReadChar(XFile* stream)
-     case XFILE_TYPE_GZFILE:
+     case XFileType::GZFile:
          ch = gzgetc(stream->gzfile);
          break;
-+    case XFILE_TYPE_MEMORY:
++    case XFileType::Memory:
 +        ch = stream->memory->pos < stream->memory->size ? stream->memory->data[stream->memory->pos++] : -1;
 +        break;
      default:
          ch = fgetc(stream->file);
          break;
 @@ -239,6 +284,26 @@ char* xfileReadString(char* string, int size, XFile* stream)
-     case XFILE_TYPE_GZFILE:
+     case XFileType::GZFile:
          result = compat_gzgets(stream->gzfile, string, size);
          break;
-+    case XFILE_TYPE_MEMORY: {
++    case XFileType::Memory: {
 +        // As fgets: up to a newline, which is kept.
 +        XMemoryFile* memory = stream->memory;
 +        if (memory->pos >= memory->size) {
@@ -848,20 +848,20 @@ index 1e6c712..546a02e 100644
          result = compat_fgets(string, size, stream->file);
          break;
 @@ -261,6 +326,9 @@ int xfileWriteChar(int ch, XFile* stream)
-     case XFILE_TYPE_GZFILE:
+     case XFileType::GZFile:
          rc = gzputc(stream->gzfile, ch);
          break;
-+    case XFILE_TYPE_MEMORY:
++    case XFileType::Memory:
 +        rc = -1;
 +        break;
      default:
          rc = fputc(ch, stream->file);
          break;
 @@ -284,6 +352,9 @@ int xfileWriteString(const char* string, XFile* stream)
-     case XFILE_TYPE_GZFILE:
+     case XFileType::GZFile:
          rc = gzputs(stream->gzfile, string);
          break;
-+    case XFILE_TYPE_MEMORY:
++    case XFileType::Memory:
 +        rc = -1;
 +        break;
      default:
@@ -871,7 +871,7 @@ index 1e6c712..546a02e 100644
              elementsRead = bytesRead > 0 ? static_cast<size_t>(bytesRead) / size : 0;
          }
          break;
-+    case XFILE_TYPE_MEMORY: {
++    case XFileType::Memory: {
 +        // Whole elements only, as fread.
 +        XMemoryFile* memory = stream->memory;
 +        size_t available = memory->pos < memory->size ? static_cast<size_t>(memory->size - memory->pos) : 0;
@@ -887,17 +887,17 @@ index 1e6c712..546a02e 100644
          // parameters this function can return wrong result.
          elementsWritten = gzwrite(stream->gzfile, ptr, size * count);
          break;
-+    case XFILE_TYPE_MEMORY:
++    case XFileType::Memory:
 +        elementsWritten = 0;
 +        break;
      default:
          elementsWritten = fwrite(ptr, size, count, stream->file);
          break;
 @@ -368,6 +451,17 @@ int xfileSeek(XFile* stream, long offset, int origin)
-     case XFILE_TYPE_GZFILE:
+     case XFileType::GZFile:
          result = gzseek(stream->gzfile, offset, origin);
          break;
-+    case XFILE_TYPE_MEMORY: {
++    case XFileType::Memory: {
 +        XMemoryFile* memory = stream->memory;
 +        long base = origin == SEEK_SET ? 0 : origin == SEEK_CUR ? memory->pos : memory->size;
 +        if (base + offset < 0) {
@@ -912,56 +912,56 @@ index 1e6c712..546a02e 100644
          result = fseek(stream->file, offset, origin);
          break;
 @@ -390,6 +484,9 @@ long xfileTell(XFile* stream)
-     case XFILE_TYPE_GZFILE:
+     case XFileType::GZFile:
          pos = gztell(stream->gzfile);
          break;
-+    case XFILE_TYPE_MEMORY:
++    case XFileType::Memory:
 +        pos = stream->memory->pos;
 +        break;
      default:
          pos = ftell(stream->file);
          break;
 @@ -410,6 +507,9 @@ void xfileRewind(XFile* stream)
-     case XFILE_TYPE_GZFILE:
+     case XFileType::GZFile:
          gzrewind(stream->gzfile);
          break;
-+    case XFILE_TYPE_MEMORY:
++    case XFileType::Memory:
 +        stream->memory->pos = 0;
 +        break;
      default:
          rewind(stream->file);
          break;
 @@ -430,6 +530,9 @@ int xfileEof(XFile* stream)
-     case XFILE_TYPE_GZFILE:
+     case XFileType::GZFile:
          rc = gzeof(stream->gzfile);
          break;
-+    case XFILE_TYPE_MEMORY:
++    case XFileType::Memory:
 +        rc = stream->memory->pos >= stream->memory->size;
 +        break;
      default:
          rc = feof(stream->file);
          break;
 @@ -452,6 +555,9 @@ long xfileGetSize(XFile* stream)
-     case XFILE_TYPE_GZFILE:
+     case XFileType::GZFile:
          fileSize = 0;
          break;
-+    case XFILE_TYPE_MEMORY:
++    case XFileType::Memory:
 +        fileSize = stream->memory->size;
 +        break;
      default:
          fileSize = getFileSize(stream->file);
          break;
 diff --git a/src/xfile.h b/src/xfile.h
-index 03ffd5f..80e40b7 100644
+index 852f4f7..1a53893 100644
 --- a/src/xfile.h
 +++ b/src/xfile.h
-@@ -14,8 +14,16 @@ typedef enum XFileType {
-     XFILE_TYPE_FILE,
-     XFILE_TYPE_DFILE,
-     XFILE_TYPE_GZFILE,
+@@ -14,8 +14,16 @@ enum class XFileType : int {
+     File,
+     DFile,
+     GZFile,
 +    // A copy of bytes held in memory (sfall's virtual files).
-+    XFILE_TYPE_MEMORY,
- } XFileType;
++    Memory,
+ };
  
 +typedef struct XMemoryFile {
 +    unsigned char* data;

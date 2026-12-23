@@ -1,0 +1,71 @@
+Leave the pointer where the game put it until the browser says where it is
+
+A browser says where the pointer is only once it moves over the page: until
+then SDL has it at 0, 0. The engine once took that for no movement, and now for
+the picture's corner, where the map scrolls and no key is listened to: a game
+started with the keyboard or by touch answered nothing.
+---
+diff --git a/src/dinput.cc b/src/dinput.cc
+index 99d18c6..c85c54d 100644
+--- a/src/dinput.cc
++++ b/src/dinput.cc
+@@ -127,6 +127,18 @@ bool mouseDeviceGetData(MouseData* mouseState)
+     return true;
+ }
+ 
++bool mouseDevicePositionKnown()
++{
++    static bool known = false;
++    if (!known) {
++        int x;
++        int y;
++        Uint32 buttons = SDL_GetMouseState(&x, &y);
++        known = x != 0 || y != 0 || buttons != 0;
++    }
++    return known;
++}
++
+ SDL_Point mouseDeviceSamplePosition()
+ {
+     SDL_Point point;
+diff --git a/src/dinput.h b/src/dinput.h
+index e66f8cd..b5cad12 100644
+--- a/src/dinput.h
++++ b/src/dinput.h
+@@ -29,6 +29,10 @@ bool mouseDeviceAcquire();
+ bool mouseDeviceUnacquire();
+ bool mouseDeviceGetData(MouseData* mouseData);
+ SDL_Point mouseDeviceSamplePosition();
++
++// Overseer Console: false until the browser has said where the pointer is,
++// which it does only once the pointer moves over the page.
++bool mouseDevicePositionKnown();
+ bool keyboardDeviceAcquire();
+ bool keyboardDeviceUnacquire();
+ bool keyboardDeviceReset();
+diff --git a/src/mouse.cc b/src/mouse.cc
+index c98584a..2d78312 100644
+--- a/src/mouse.cc
++++ b/src/mouse.cc
+@@ -292,6 +292,10 @@ SDL_Point mouseSampleCursorDrawPosition()
+         return mouseGetCursorDrawPosition();
+     }
+ 
++    if (!mouseDeviceUsesRelativeMode() && !mouseDevicePositionKnown()) {
++        return mouseGetCursorDrawPosition();
++    }
++
+     auto point = mouseDeviceSamplePosition();
+     if (mouseDeviceUsesRelativeMode()) {
+         const auto delta = scaleRelativeMotion(point, mouseDeviceMotionGeneration()).pixels();
+@@ -603,6 +607,10 @@ void _mouse_info()
+         relativeGeneration = generation;
+         x = delta.x;
+         y = delta.y;
++    } else if (!mouseDevicePositionKnown()) {
++        // Overseer Console: the pointer stays where the game put it.
++        x = gMouseCursorX + _mouse_hotx;
++        y = gMouseCursorY + _mouse_hoty;
+     }
+ 
+     _mouse_simulate_input(x, y, buttons);

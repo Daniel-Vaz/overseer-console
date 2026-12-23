@@ -3,7 +3,7 @@ Read the player's copy of any settings file the engine reads
 Not only those scripts read: a mod's sfall settings files named in ddraw.ini (DrugsFile, BooksFile, PerksFile...) are read from overseer\settings where the page put a copy of one, as the console's Settings changes them.
 ---
 diff --git a/src/config.cc b/src/config.cc
-index 98ffd22..2b1aa7b 100644
+index 4fdb90f..cdc47b4 100644
 --- a/src/config.cc
 +++ b/src/config.cc
 @@ -396,7 +396,20 @@ bool configRead(Config* config, const char* filePath, bool isDb)

@@ -15,7 +15,7 @@ mods (in its hs_tohit), Olympus apply_heaveho_fix.
   Strength caps it, and asks for any Strength.
 ---
 diff --git a/src/actions.cc b/src/actions.cc
-index f8692c5..75f5858 100644
+index 5a987a7..3f3d072 100644
 --- a/src/actions.cc
 +++ b/src/actions.cc
 @@ -35,6 +35,7 @@
@@ -26,7 +26,7 @@ index f8692c5..75f5858 100644
  #include "skill.h"
  #include "stat.h"
  #include "text_object.h"
-@@ -2052,7 +2053,8 @@ int _compute_dmg_damage(int min, int max, Object* obj, int* knockbackDistancePtr
+@@ -2054,7 +2055,8 @@ int _compute_dmg_damage(int min, int max, Object* obj, int* knockbackDistancePtr
  
      if (knockbackDistancePtr != nullptr) {
          if ((obj->flags & OBJECT_MULTIHEX) == OBJECT_NONE && damageType != DAMAGE_TYPE_ELECTRICAL) {
@@ -37,10 +37,10 @@ index f8692c5..75f5858 100644
      }
  
 diff --git a/src/combat.cc b/src/combat.cc
-index afe00d0..17d111f 100644
+index c1c5346..40a2589 100644
 --- a/src/combat.cc
 +++ b/src/combat.cc
-@@ -4932,7 +4932,8 @@ static void attackComputeDamage(Attack* attack, int numRounds, int baseDamageMul
+@@ -4958,7 +4958,8 @@ static void attackComputeDamage(Attack* attack, int numRounds, int baseDamageMul
          if (shouldKnockback) {
              int knockbackDistanceDivisor = weaponGetPerk(attack->weapon) == PERK_WEAPON_KNOCKBACK ? 5 : 10;
  
@@ -51,10 +51,10 @@ index afe00d0..17d111f 100644
              if (hasStonewall) {
                  *knockbackDistancePtr /= 2;
 diff --git a/src/item.cc b/src/item.cc
-index 2aa53e6..2709b0f 100644
+index f77b3e6..53662f4 100644
 --- a/src/item.cc
 +++ b/src/item.cc
-@@ -33,6 +33,7 @@
+@@ -35,6 +35,7 @@
  #include "scripts.h"
  #include "sfall_config.h"
  #include "sfall_script_hooks.h"
@@ -62,7 +62,7 @@ index 2aa53e6..2709b0f 100644
  #include "skill.h"
  #include "stat.h"
  #include "string_utils.h"
-@@ -1698,7 +1699,10 @@ int weaponGetRange(Object* critter, HitMode hitMode)
+@@ -1713,7 +1714,10 @@ int weaponGetRange(Object* critter, HitMode hitMode)
              range = proto->item.data.weapon.maxRange2;
          }
  
@@ -75,10 +75,10 @@ index 2aa53e6..2709b0f 100644
              if (critter == gDude || objectIsPartyMember(critter)) {
                  // SFALL: Fix for Heave Ho! increasing effective strength above
 diff --git a/src/sfall_metarules.cc b/src/sfall_metarules.cc
-index d7ebe74..a4b2c77 100644
+index 8a4bee4..742d0eb 100644
 --- a/src/sfall_metarules.cc
 +++ b/src/sfall_metarules.cc
-@@ -46,6 +46,7 @@
+@@ -48,6 +48,7 @@
  #include "stat.h"
  #include "text_font.h"
  #include "tile.h"
@@ -86,7 +86,7 @@ index d7ebe74..a4b2c77 100644
  #include "window.h"
  #include "window_manager.h"
  #include "worldmap.h"
-@@ -837,6 +838,7 @@ static void mf_set_terrain_name(OpcodeContext& ctx);
+@@ -845,6 +846,7 @@ static void mf_set_terrain_name(OpcodeContext& ctx);
  static void mf_set_town_title(OpcodeContext& ctx);
  static void mf_set_window_flag(OpcodeContext& ctx);
  static void mf_set_unique_id(OpcodeContext& ctx);
@@ -94,7 +94,7 @@ index d7ebe74..a4b2c77 100644
  static void mf_show_window(OpcodeContext& ctx);
  static void mf_signal_close_game(OpcodeContext& ctx);
  static void mf_spatial_radius(OpcodeContext& ctx);
-@@ -857,7 +859,7 @@ const MetaruleInfo kMetarules[] = {
+@@ -865,7 +867,7 @@ const MetaruleInfo kMetarules[] = {
      { "add_extra_msg_file", mf_add_extra_msg_file, 1, 2, -1, { ARG_STRING, ARG_INT } },
      { "add_g_timer_event", mf_add_g_timer_event, 2, 2, -1, { ARG_INT, ARG_INT } },
      { "add_iface_tag", mf_add_iface_tag, 0, 0 },
@@ -103,8 +103,8 @@ index d7ebe74..a4b2c77 100644
      { "art_cache_clear", mf_art_cache_flush, 0, 0 },
      { "art_frame_data", mf_art_frame_data, 1, 3, 0, { ARG_INTSTR, ARG_INT, ARG_INT } },
      { "attack_is_aimed", mf_attack_is_aimed, 0, 0 },
-@@ -2029,6 +2031,28 @@ void mf_set_window_flag(OpcodeContext& ctx)
-     applyWindowFlag(windowId, bitFlag, enabled);
+@@ -2032,6 +2034,28 @@ void mf_set_window_flag(OpcodeContext& ctx)
+     scriptWindowSetFlag(windowId, bitFlag, enabled);
  }
  
 +// add_trait: a trait for the player, in a free one of its two places. (CE has
@@ -133,10 +133,10 @@ index d7ebe74..a4b2c77 100644
  {
      Object* object = ctx.arg(0).asObject();
 diff --git a/src/sfall_opcodes.cc b/src/sfall_opcodes.cc
-index 41fa4f2..3230d4a 100644
+index 7c0ca68..5679bf6 100644
 --- a/src/sfall_opcodes.cc
 +++ b/src/sfall_opcodes.cc
-@@ -56,6 +56,7 @@
+@@ -58,6 +58,7 @@
  #include "stat.h"
  #include "svga.h"
  #include "tile.h"
@@ -144,7 +144,7 @@ index 41fa4f2..3230d4a 100644
  #include "window_manager.h"
  #include "worldmap.h"
  
-@@ -2594,6 +2595,93 @@ static void op_set_hero_race(Program* program)
+@@ -2672,6 +2673,93 @@ static void op_set_hero_race(Program* program)
      programPrintError("set_hero_race: not implemented!");
  }
  
@@ -238,7 +238,7 @@ index 41fa4f2..3230d4a 100644
  // Note: opcodes should pop arguments off the stack in reverse order
  void sfallOpcodesInit()
  {
-@@ -2813,11 +2901,17 @@ void sfallOpcodesInit()
+@@ -2891,11 +2979,17 @@ void sfallOpcodesInit()
      interpreterRegisterOpcode(0x8194, op_toggle_active_hand);
  
      // 0x8195 - void set_weapon_knockback(object weapon, int type, int/float value)
@@ -256,7 +256,7 @@ index 41fa4f2..3230d4a 100644
  
      // 0x819d - void  set_sfall_global(string/int varname, int/float value)
      interpreterRegisterOpcode(0x819D, op_set_sfall_global);
-@@ -2880,9 +2974,13 @@ void sfallOpcodesInit()
+@@ -2965,9 +3059,13 @@ void sfallOpcodesInit()
      interpreterRegisterOpcode(0x8241, op_get_npc_level);
  
      // 0x81a6 - int get_viewport_x()
@@ -270,7 +270,7 @@ index 41fa4f2..3230d4a 100644
  
      // 0x81ac - int   get_ini_setting(string setting)
      interpreterRegisterOpcode(0x81AC, op_get_ini_setting);
-@@ -2919,9 +3017,11 @@ void sfallOpcodesInit()
+@@ -3004,9 +3102,11 @@ void sfallOpcodesInit()
      // 0x81c4 - void clear_selectable_perks()
      interpreterRegisterOpcode(0x81C4, op_clear_selectable_perks);
      // 0x8225 - void remove_trait(Trait trait)
@@ -445,11 +445,11 @@ index f25848c..6d22a95 100644
  
  #endif /* FALLOUT_SFALL_STAT_MODS_H_ */
 diff --git a/src/worldmap.cc b/src/worldmap.cc
-index c515ce6..65b3a31 100644
+index 43f3e24..001ffef 100644
 --- a/src/worldmap.cc
 +++ b/src/worldmap.cc
-@@ -1664,6 +1664,19 @@ static void wmGenDataClampWorldPosToBounds()
-     wmGenData.worldPosY = std::clamp(wmGenData.worldPosY, 0, worldMaxY - 1);
+@@ -1674,6 +1674,19 @@ static void wmUpdateViewportBounds()
+     wmWorldOffsetY = std::clamp(wmWorldOffsetY, 0, wmGenData.viewportMaxY);
  }
  
 +// SFALL: get_viewport_x/y and set_viewport_x/y: the part of the world map in view.
@@ -469,10 +469,10 @@ index c515ce6..65b3a31 100644
  {
      wmWorldOffsetX = 0;
 diff --git a/src/worldmap.h b/src/worldmap.h
-index cf2a979..fbf086b 100644
+index 54c8c18..fa8af02 100644
 --- a/src/worldmap.h
 +++ b/src/worldmap.h
-@@ -406,6 +406,8 @@ bool wmStartWorldPosIsConfigured();
+@@ -409,6 +409,8 @@ bool wmStartWorldPosIsConfigured();
  void wmSetPartyCurArea(City areaIdx);
  void wmClearPartyWalking();
  void wmSetPartyWorldPos(int x, int y);
