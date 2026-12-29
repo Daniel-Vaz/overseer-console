@@ -14,7 +14,8 @@
  * and before the result is handed back it is read again to prove it: what
  * was meant to change reads as changed, and nothing else did.
  */
-import { HEADER_SIZE, SKILLS, STATS, Words, parseCharacter, type SaveLayout } from '../savefile';
+import { HEADER_SIZE, SKILLS, STATS, Words, fieldText, parseCharacter, type SaveLayout } from '../savefile';
+import { ENGLISH, encodeWords } from '../words';
 import type { Catalog, ItemProto } from './catalog';
 import {
   PERK,
@@ -127,16 +128,18 @@ export interface Original {
   flags: number;
   /** The party's members, from the map they travel in; null where that map could not be read. */
   party: CompanionMap | null;
-}
-
-function latin1(data: Uint8Array, at: number, length: number): string {
-  let text = '';
-  for (let i = 0; i < length && data[at + i]; i++) text += String.fromCharCode(data[at + i]!);
-  return text;
+  /** The language its name and description are in. */
+  language: string;
 }
 
 /** Reads a save into a record. Throws SaveMapError when the save cannot be accounted for. */
-export function readSave(data: Uint8Array, layout: SaveLayout, kindOf: (pid: number) => ItemKind | undefined, party: CompanionMap | null = null): Original {
+export function readSave(
+  data: Uint8Array,
+  layout: SaveLayout,
+  kindOf: (pid: number) => ItemKind | undefined,
+  party: CompanionMap | null = null,
+  language = ENGLISH,
+): Original {
   const map = mapSave(data, layout, kindOf);
   const words = new Words(data);
   const base = words.ints(map.base, STATS);
@@ -145,8 +148,8 @@ export function readSave(data: Uint8Array, layout: SaveLayout, kindOf: (pid: num
   let next = 0;
   const world = map.rest?.world;
   const record: SaveRecord = {
-    name: latin1(data, NAME_AT, NAME_FIELD),
-    description: latin1(data, DESCRIPTION_AT, DESCRIPTION_FIELD),
+    name: fieldText(data, NAME_AT, NAME_FIELD, language),
+    description: fieldText(data, DESCRIPTION_AT, DESCRIPTION_FIELD, language),
     gender: base[STAT.gender]!,
     age: base[STAT.age]!,
     special: base.slice(0, 7),
@@ -182,6 +185,7 @@ export function readSave(data: Uint8Array, layout: SaveLayout, kindOf: (pid: num
     date: [view.getInt16(DATE_AT, false), view.getInt16(DATE_AT + 2, false), view.getInt16(DATE_AT + 4, false)],
     flags: words.int(map.protoFlags),
     party,
+    language,
   };
 }
 
@@ -442,8 +446,8 @@ export function writeSave(rules: Rules, catalog: Catalog, original: Original, re
   const sheet = sheetOf(rules, original, record);
 
   // The header: who, and when.
-  patch.text(NAME_AT, NAME_FIELD, record.name);
-  patch.text(DESCRIPTION_AT, DESCRIPTION_FIELD, record.description);
+  if (record.name !== original.record.name) patch.text(NAME_AT, NAME_FIELD, encodeWords(record.name, original.language));
+  if (record.description !== original.record.description) patch.text(DESCRIPTION_AT, DESCRIPTION_FIELD, encodeWords(record.description, original.language));
   if (record.time !== original.record.time) {
     const [month, day, year] = dateAt(original, record.time);
     patch.short(DATE_AT, month);
@@ -549,13 +553,13 @@ function prove(rules: Rules, catalog: Catalog, original: Original, record: SaveR
   };
   let again: Original;
   try {
-    again = readSave(out, original.layout, (pid) => catalog.items.get(pid)?.kind);
+    again = readSave(out, original.layout, (pid) => catalog.items.get(pid)?.kind, null, original.language);
   } catch (err) {
     return fail(err instanceof Error ? err.message : String(err));
   }
   const expected = sheetOf(rules, original, record);
-  if (again.record.name !== record.name.slice(0, NAME_FIELD - 1)) fail('name');
-  if (again.record.description !== record.description.slice(0, DESCRIPTION_FIELD - 1)) fail('description');
+  if (record.name !== original.record.name && again.record.name !== record.name.slice(0, NAME_FIELD - 1)) fail('name');
+  if (record.description !== original.record.description && again.record.description !== record.description.slice(0, DESCRIPTION_FIELD - 1)) fail('description');
   if (!sameList(again.base, expected.base) || !sameList(again.bonus, expected.bonus)) fail('statistics');
   if (!sameList(again.record.skills, record.skills) || !sameList(again.record.perks, record.perks)) fail('skills or perks');
   if (!sameList(again.record.tags, slots(record.tags, 4)) || !sameList(again.record.traits, slots(record.traits, 2))) fail('tags or traits');

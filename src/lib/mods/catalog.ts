@@ -113,6 +113,8 @@ export const KNOWN_MODS: Record<KnownModId, KnownMod> = {
       'rpu_wakizashi_animations.dat': 'Wakizashi animations',
       'rpu_alternative_explosions.dat': 'Other explosions',
       'cassidy_head.dat': "Cassidy's talking head",
+      'cassidy_voice_joey_bracken.dat': "Cassidy's voice",
+      // As it was called up to 2.4.34.
       'cassidy_voice_joey_bracken_hq.dat': "Cassidy's voice",
       'rpu_improved_mysterious_stranger.dat': 'A better Mysterious Stranger',
     },

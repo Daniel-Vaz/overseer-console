@@ -48,10 +48,18 @@ export interface SendOptions {
 
 /** A slot as it was when this browser and the cloud last held the same save. */
 export interface SyncedSave {
-  /** The cloud's revision of the zip. */
+  /** The cloud's revision of the zip. '' while the two never held the same (see `sending`). */
   rev: string;
   /** When the save in this browser was written. */
   savedAt: number;
+  /**
+   * When the save sent last was written, until the cloud has said that it
+   * has it. A page closed at that moment never hears: a save of that very
+   * time in the cloud came from here all the same.
+   */
+  sending?: number;
+  /** Erased here, and not in the cloud yet, which could not be reached. */
+  erased?: true;
 }
 
 export interface CloudLink {

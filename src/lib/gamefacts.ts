@@ -9,9 +9,9 @@
  * played on), and then remembered, so that saves can still be described
  * after a game is ejected.
  */
-import { openGameData } from './gamedata';
-import { GAMES, gameDef, gameIds, type EngineId, type GameId } from './games';
-import { loadInstall } from './storage/opfs';
+import { gameDataKey, openGameData } from './gamedata';
+import { gameDef, gameIds, type EngineId, type GameId } from './games';
+import { readWords } from './words';
 
 const KEY = 'overseer-console:facts';
 
@@ -28,7 +28,7 @@ export interface Places {
 }
 
 export interface GameFacts {
-  /** The install these were read from. */
+  /** What these were read from (see gameDataKey). */
   install: string;
   /** 256 colours, three bytes each. */
   palette: Uint8Array;
@@ -50,12 +50,11 @@ interface StoredFacts {
 }
 
 const PALETTE = 'color.pal';
-const TEXT = { perks: 'text/english/game/perk.msg', traits: 'text/english/game/trait.msg', skills: 'text/english/game/skill.msg' };
-/** Message number of the first name in each file, and how many names follow it: as many as the engine has slots for. */
+/** The file each kind of name is in, the message number of the first, and how many follow it: as many as the engine has slots for. */
 const NAMES = {
-  perks: { first: 101, count: { fo1: 64, fo2: 119 } },
-  traits: { first: 100, count: { fo1: 16, fo2: 16 } },
-  skills: { first: 100, count: { fo1: 18, fo2: 18 } },
+  perks: { file: 'perk.msg', first: 101, count: { fo1: 64, fo2: 119 } },
+  traits: { file: 'trait.msg', first: 100, count: { fo1: 16, fo2: 16 } },
+  skills: { file: 'skill.msg', first: 100, count: { fo1: 18, fo2: 18 } },
 } as const;
 
 /**
@@ -75,14 +74,9 @@ export function decodePalette(file: Uint8Array): Uint8Array | null {
   return palette;
 }
 
-/** Reads the names numbered first, first+1, ... out of one of the games' .msg files: lines of {number}{sound}{text}. */
-export function messageNames(file: Uint8Array, first: number, count: number): string[] {
-  const text = new TextDecoder('windows-1252').decode(file);
-  const names = new Array<string>(count).fill('');
-  for (const match of text.matchAll(/\{(\d+)\}\{[^}]*\}\{([^}]*)\}/g)) {
-    const index = Number(match[1]) - first;
-    if (index >= 0 && index < count) names[index] = match[2]!.trim();
-  }
+/** The names numbered first, first+1, ... among the messages of one of the games' files. */
+export function messageNames(words: Map<number, string>, first: number, count: number): string[] {
+  const names = Array.from({ length: count }, (_, index) => words.get(first + index) ?? '');
   // A list with holes is a different file than expected; better none than wrong names.
   return names.every(Boolean) ? names : [];
 }
@@ -92,7 +86,7 @@ export function messageNames(file: Uint8Array, first: number, count: number): st
 // ---------------------------------------------------------------------
 
 /** Where the names of places are kept: MAP.MSG has the words, the other two say which map lies in which area. */
-const PLACE_FILES = { names: 'text/english/game/map.msg', maps: 'data/maps.txt', areas: 'data/city.txt' };
+const PLACE_FILES = { names: 'map.msg', maps: 'data/maps.txt', areas: 'data/city.txt' };
 
 /** Every map has room for three levels. */
 const LEVELS = 3;
@@ -109,15 +103,6 @@ const FALLOUT_AREA_NAMES = [
   100, 100, 504, 502, 502, 509, 510, 510, 508, 508, 508, 511, 511, 500, 506, 506, 506, 506, 506, 506, 509, 509,
   510, 510, 510, 511, 508, 149, 149, 100, 100, 100, 100, 507, 100, 100, 149, 149, 160, 100, 149, 100, 149, 506,
 ];
-
-/** Every message of one of the games' .msg files, by its number. */
-export function messages(file: Uint8Array): Map<number, string> {
-  const found = new Map<number, string>();
-  for (const match of new TextDecoder('windows-1252').decode(file).matchAll(/\{(\d+)\}\{[^}]*\}\{([^}]*)\}/g)) {
-    found.set(Number(match[1]), match[2]!.replace(/\s+/g, ' ').trim());
-  }
-  return found;
-}
 
 /**
  * Reads one of the games' lists of sections: [Section], then key=value lines.
@@ -153,10 +138,10 @@ export function sections(file: Uint8Array): Map<string, Map<string, string>> {
  * it, and that area is called what message 1500 + its number says.
  * Fallout: the engine carries that table itself.
  */
-export function readPlaces(engine: EngineId, files: { names?: Uint8Array; maps?: Uint8Array; areas?: Uint8Array }): Places {
+export function readPlaces(engine: EngineId, files: { names?: Map<number, string>; maps?: Uint8Array; areas?: Uint8Array }): Places {
   const places: Places = { areas: [], levels: [] };
-  if (!files.names) return places;
-  const names = messages(files.names);
+  const names = files.names;
+  if (!names?.size) return places;
 
   if (engine === 'fo1') {
     places.areas = FALLOUT_AREA_NAMES.map((message) => names.get(message) ?? '');
@@ -234,18 +219,17 @@ async function readFacts(game: GameId): Promise<GameFacts | null> {
   const data = def ? await openGameData(game) : null;
   if (!def || !data) return null;
   const file = async (path: string): Promise<Uint8Array | undefined> => (await data.read(path).catch(() => null)) ?? undefined;
+  const words = (name: string): Promise<Map<number, string>> => readWords(data, name).catch(() => new Map());
 
   const paletteFile = await file(PALETTE);
   const palette = paletteFile ? decodePalette(paletteFile) : null;
   if (!palette) return null;
 
-  const names = async (kind: keyof typeof TEXT): Promise<string[]> => {
-    const bytes = await file(TEXT[kind]);
-    return bytes ? messageNames(bytes, NAMES[kind].first, NAMES[kind].count[def.engine.id]) : [];
-  };
+  const names = async (kind: keyof typeof NAMES): Promise<string[]> =>
+    messageNames(await words(NAMES[kind].file), NAMES[kind].first, NAMES[kind].count[def.engine.id]);
   let places: Places = { areas: [], levels: [] };
   try {
-    places = readPlaces(def.engine.id, { names: await file(PLACE_FILES.names), maps: await file(PLACE_FILES.maps), areas: await file(PLACE_FILES.areas) });
+    places = readPlaces(def.engine.id, { names: await words(PLACE_FILES.names), maps: await file(PLACE_FILES.maps), areas: await file(PLACE_FILES.areas) });
   } catch {
     // A save is then described by the name of its map file, as before.
   }
@@ -268,14 +252,9 @@ export function gameFacts(game: GameId): Promise<GameFacts | null> {
     promise = (async () => {
       const known = remembered(game);
       try {
-        const install = await loadInstall(game);
-        if (!install) return known;
-        // A mod's words may change with the game it is played on.
-        const mod = GAMES[game]?.mod;
-        const base = mod ? await loadInstall(mod.base) : null;
-        const key = `${install.manifest.install}/${base?.manifest.install ?? ''}`;
-        // Facts remembered from before the console read the names of places are read once more.
-        if ((known?.install === key || known?.install === install.manifest.install) && known.places) return known;
+        // What they were read from has been ejected, or is still what it was.
+        const key = await gameDataKey(game);
+        if (!key || known?.install === key) return known;
         const fresh = await readFacts(game);
         if (fresh) remember(game, fresh);
         return fresh ?? known;

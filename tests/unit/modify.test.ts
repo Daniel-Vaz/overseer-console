@@ -207,6 +207,23 @@ describe('writing a save', () => {
     expect(parseCharacter(written, 'fo1')).toMatchObject({ tagged: [0, 8, 9], traits: [15, 2], irradiated: false });
   });
 
+  it('writes a name in the letters of the game, and leaves one that was not changed as it is', async () => {
+    const rules = await rulesFor('fo2');
+    const save = buildSave({ game: 'fo2' });
+    const nameOf = (data: Uint8Array) => data.slice(0x1d, 0x3d);
+    // "Нарг", and what an earlier name left behind it.
+    save.set([0xcd, 0xe0, 0xf0, 0xe3, 0, 0x41], 0x1d);
+    const original = readSave(save, 'fo2', kindOf, null, 'russian');
+    expect(original.record.name).toBe('Нарг');
+    const record = copyRecord(original.record);
+    record.age = 30;
+    expect(nameOf(writeSave(rules, CATALOG, original, record))).toEqual(nameOf(save));
+    record.name = 'Иван';
+    const written = writeSave(rules, CATALOG, original, record);
+    expect(nameOf(written)).toEqual(Uint8Array.from({ length: 32 }, (_, i) => [0xc8, 0xe2, 0xe0, 0xed][i] ?? 0));
+    expect(readSave(written, 'fo2', kindOf, null, 'russian').record).toMatchObject({ name: 'Иван', age: 30 });
+  });
+
   it('changes what is carried, and leaves bags and what is in hand as they were', async () => {
     const rules = await rulesFor('fo2');
     const original = open({ game: 'fo2', items: ITEMS });

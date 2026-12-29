@@ -1,11 +1,12 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { CloudError } from '../../lib/cloud/errors';
-  import { eraseCloudSave, fetchSave, isSynced, sendSave, surveySaves, type SlotStanding } from '../../lib/cloud/saves';
+  import { fetchSave, isSynced, readCloudSave, sendSave, surveySaves, type SlotStanding } from '../../lib/cloud/saves';
+  import { eraseEverywhere, settle } from '../../lib/cloud/sync';
   import { gameFacts, paletteFor, whereabouts, type GameFacts } from '../../lib/gamefacts';
   import { gameDef, isGameId, type GameId } from '../../lib/games';
-  import { parseCharacter, parseSaveHeader, type Character } from '../../lib/savefile';
-  import { deleteSave, exportSaves, listSaves, markForContinue, readSaveArchive, type SaveImport, type SaveSlot } from '../../lib/saves';
+  import { parseCharacter, parseSaveHeader, type Character, type SaveHeader } from '../../lib/savefile';
+  import { deleteSave, exportSaves, listSaves, markForContinue, readSaveArchive, saveLanguage, type SaveImport, type SaveSlot } from '../../lib/saves';
   import { ERASED_KEPT_MS, listErased, listVersions, readVersionSave, restoreVersion, type ErasedSlot, type SaveVersion } from '../../lib/storage/history';
   import { formatBytes } from '../../lib/storage/manifest';
   import Glyph from '../components/Glyph.svelte';
@@ -57,6 +58,15 @@
   let pendingFetch = $state<{ items: SlotStanding[]; left: number[] } | null>(null);
   /** What is going on with the cloud right now, while something is. */
   let cloudBusy = $state<string | null>(null);
+  /** Slots saved here and on another device since the two last matched: the player is to choose. */
+  const asks = $derived(game ? sys.asksOf(game) : []);
+  /** The two saves of the open slot, when it is one of them. */
+  const undecided = $derived(asks.find((item) => item.slot === open?.slot));
+  /** The slot being chosen for, and what the cloud's save of it is once that has been read. */
+  let choosing = $state.raw<SlotStanding | null>(null);
+  let choiceSelected = $state(0);
+  let theirs = $state.raw<{ header: SaveHeader | null; sheet: Character | null } | null>(null);
+  let deciding = $state(false);
   let message = $state<{ text: string; bad?: boolean } | null>(null);
   let running = $state(false);
   let selected = $state(0);
@@ -83,7 +93,9 @@
 
   /** Closes the innermost open view. False when there is none. */
   function stepBack(): boolean {
-    if (confirm) {
+    if (choosing) {
+      choosing = null;
+    } else if (confirm) {
       confirm = null;
       rollback = null;
       pendingImport = null;
@@ -138,8 +150,54 @@
     versions = null;
     rollback = null;
     erasedOpen = false;
+    choosing = null;
     message = null;
     void load();
+  });
+
+  $effect(() => {
+    // Saves came in from the cloud by themselves: what is on the screen is no longer what is there.
+    void sys.sync.arrivals;
+    untrack(() => void reread());
+  });
+
+  /** Reads the list again without leaving the slot that is open. */
+  async function reread(): Promise<void> {
+    if (!game || slots === null) return;
+    const current = game;
+    const fresh = await listSaves(current).catch(() => null);
+    if (!fresh || current !== game) return;
+    slots = fresh;
+    if (!open) return;
+    const before = open;
+    open = fresh.find((save) => save.slot === before.slot) ?? null;
+    if (open?.savedAt === before.savedAt) return;
+    // What was asked, or listed, was about the save that was there before.
+    confirm = null;
+    rollback = null;
+    versions = null;
+  }
+
+  $effect(() => {
+    const item = choosing;
+    const current = game;
+    theirs = null;
+    if (!item || !current) return;
+    let stale = false;
+    void Promise.all([readCloudSave(item), saveLanguage(current)])
+      .then(([data, language]) => {
+        if (stale) return;
+        const header = data ? parseSaveHeader(data, language) : null;
+        theirs = { header, sheet: data && header ? parseCharacter(data, gameDef(current).engine.id) : null };
+      })
+      .catch((err: unknown) => {
+        if (stale) return;
+        choosing = null;
+        cloudFailed(err);
+      });
+    return () => {
+      stale = true;
+    };
   });
 
   /** The earlier state of a slot that is under the cursor, in whichever list of them is open. */
@@ -165,7 +223,15 @@
   });
 
   /** The slot under the cursor in the list, when the cursor is on a slot. */
-  const pointed = $derived(slots?.[selected] ?? null);
+  const pointed = $derived(slots?.[selected - (asks.length ? 1 : 0)] ?? null);
+
+  // The question about slots with two saves stands above them. As it comes and goes, the cursor stays on its entry.
+  let asked = untrack(() => asks.length > 0);
+  $effect(() => {
+    const asking = asks.length > 0;
+    if (asking !== asked && untrack(() => selected) > 0) selected += asking ? 1 : -1;
+    asked = asking;
+  });
 
   /** Where a save was made, in the game's own words where its data has them. */
   const where = (save: { map: string; mapIndex: number; elevation: number }) => whereabouts(facts?.places, save);
@@ -228,8 +294,15 @@
   async function remove(): Promise<void> {
     if (!game || !open) return;
     const slot = open.slot;
-    const inCloud = sys.cloud.linked && isSynced(game, slot);
+    const other = undecided;
     confirm = null;
+    if (other) {
+      // Of its two saves the slot is left the other, which has to be here before this one goes.
+      open = null;
+      cloudBusy = `FETCHING ${slotLabel(slot)}`;
+      await choose('there', other);
+      return;
+    }
     let kept: boolean;
     try {
       kept = await deleteSave(game, slot);
@@ -242,18 +315,21 @@
     // What an erased slot held stays in its history for a while.
     const undo = kept ? ' It can be put back for a week: see Erased saves.' : '';
     message = { text: `${slotLabel(slot)} erased.${undo}` };
-    if (inCloud) {
+    // A save on its way to the cloud right now may not be known to be there yet.
+    if (sys.cloud.linked && (sys.syncing || isSynced(game, slot))) {
       try {
-        const there = await eraseCloudSave(game, slot);
-        message = {
-          text:
-            there === 'erased'
-              ? `${slotLabel(slot)} erased, here and in ${cloud}.${undo}`
-              : `${slotLabel(slot)} erased here. ${cloud} holds a different save in that slot, which was left alone.${undo}`,
-        };
+        const there = await eraseEverywhere(game, slot);
+        if (there !== 'unknown') {
+          message = {
+            text:
+              there === 'erased'
+                ? `${slotLabel(slot)} erased, here and in ${cloud}.${undo}`
+                : `${slotLabel(slot)} erased here. ${cloud} holds a different save in that slot, which was left alone.${undo}`,
+          };
+        }
       } catch (err) {
         message = {
-          text: `${slotLabel(slot)} erased here, but not in ${cloud}, so the next fetch brings it back. ${err instanceof Error ? err.message : String(err)}`,
+          text: `${slotLabel(slot)} erased here, but not in ${cloud}${sys.syncing ? ' yet: the console sees to it once it can' : ', so the next fetch brings it back'}. ${err instanceof Error ? err.message : String(err)}`,
           bad: true,
         };
         sys.refreshCloud();
@@ -374,6 +450,46 @@
     await load();
   }
 
+  /** Looks at the cloud now, where the console keeps the saves in sync by itself. */
+  async function syncNow(): Promise<void> {
+    message = null;
+    await sys.syncSaves();
+    const { error, sent, fetched } = sys.sync;
+    if (error) {
+      sfx.deny();
+      return;
+    }
+    const moved = [sent ? `${plural(sent, 'save')} sent` : '', fetched ? `${plural(fetched, 'save')} fetched` : ''].filter(Boolean).join(', ');
+    message = { text: moved ? `${moved}.` : `Nothing has changed since ${cloud} was last looked at.` };
+    sfx.done();
+  }
+
+  /** Settles which of its two saves a slot keeps, on both sides. */
+  async function choose(which: 'here' | 'there', item = choosing): Promise<void> {
+    if (!game || !item || deciding) return;
+    const name = slotLabel(item.slot);
+    deciding = true;
+    try {
+      await settle(game, item, which);
+      sys.settled(game, item.slot);
+      message = {
+        text:
+          which === 'here'
+            ? `${name} keeps the save made here, and ${cloud} has it now. The other is kept as an earlier version of the slot.`
+            : `${name} now holds the save from ${cloud}. The one that was here is kept as an earlier version of the slot.`,
+      };
+      sfx.done();
+    } catch (err) {
+      cloudFailed(err);
+    }
+    deciding = false;
+    choosing = null;
+    choiceSelected = 0;
+    cloudBusy = null;
+    await load();
+    await sys.syncSaves();
+  }
+
   async function pickedArchive(): Promise<void> {
     const file = zipInput?.files?.[0];
     if (!file || !game) return;
@@ -417,23 +533,99 @@
         // Headed games and mods, where there are mods.
         group: sys.games.length > 2 ? (gameDef(id).mod ? 'Mods' : 'Games') : undefined,
         label: gameDef(id).title,
-        state: sys.saves[id] ? `${sys.saves[id]} ${sys.saves[id] === 1 ? 'SAVE' : 'SAVES'}${sys.exported[id] ? '' : ', NEVER EXPORTED'}` : 'EMPTY',
-        tone: sys.unexported.includes(id) ? 'amber' : undefined,
-        note: sys.unexported.includes(id)
-          ? "Never exported: these saves are only in this browser's storage."
-          : gameDef(id).mod
-            ? `${gameDef(id).title} keeps saves of its own, played on ${gameDef(gameDef(id).mod!.base).title}.`
-            : undefined,
+        state: sys.saves[id]
+          ? `${sys.saves[id]} ${sys.saves[id] === 1 ? 'SAVE' : 'SAVES'}${sys.asksOf(id).length ? `, ${sys.asksOf(id).length} TO CHOOSE` : sys.exported[id] ? '' : ', NEVER EXPORTED'}`
+          : 'EMPTY',
+        tone: sys.asksOf(id).length || sys.unexported.includes(id) ? 'amber' : undefined,
+        note: sys.asksOf(id).length
+          ? `${slotList(sys.asksOf(id).map((item) => item.slot))} ${sys.asksOf(id).length === 1 ? 'was' : 'were'} saved here and on another device. Open to choose which save to keep.`
+          : sys.unexported.includes(id)
+            ? "Never exported: these saves are only in this browser's storage."
+            : gameDef(id).mod
+              ? `${gameDef(id).title} keeps saves of its own, played on ${gameDef(gameDef(id).mod!.base).title}.`
+              : undefined,
         action: () => go(`saves/${id}`),
       }),
     ),
     { key: '0', label: 'Back', action: () => go('') },
   ]);
 
+  /** What a game's list of saves offers to do with the cloud. */
+  const cloudItems = $derived.by((): MenuItem[] => {
+    if (!sys.cloud.linked) {
+      return [
+        {
+          key: 'u',
+          label: 'Keep saves in your cloud',
+          state: 'NOT LINKED',
+          icon: 'cloud',
+          note: 'Optional. Link your own Dropbox or Google Drive to carry saves between devices.',
+          action: () => go('settings/cloud'),
+        },
+      ];
+    }
+    if (sys.syncing) {
+      const { busy, error } = sys.sync;
+      return [
+        {
+          key: 'u',
+          label: `Sync with ${cloud} now`,
+          state: busy ? 'BUSY' : error ? 'NOT REACHED' : undefined,
+          tone: error && !busy ? 'amber' : undefined,
+          icon: 'update',
+          disabled: busy !== null || cloudBusy !== null,
+          note: 'The console does this by itself: when it opens, before a game starts, and after each save. Switch it off under Cloud link in Terminal settings.',
+          action: () => void syncNow(),
+        },
+      ];
+    }
+    return [
+      {
+        key: 'u',
+        label: `Upload to ${cloud}`,
+        icon: 'export-save',
+        disabled: cloudBusy !== null || !slots?.length,
+        note: slots?.length
+          ? `Sends the saves that are newer here than in your ${cloud}. A save that is newer there is never replaced. To have it done by itself, see Cloud link in Terminal settings.`
+          : 'There are no saves here to upload.',
+        action: () => void uploadSaves(),
+      },
+      {
+        key: 'f',
+        label: `Fetch from ${cloud}`,
+        icon: 'import-save',
+        disabled: cloudBusy !== null || running,
+        note: running
+          ? 'Close the running simulation first.'
+          : `Brings in the saves that are newer in your ${cloud} than here. What they replace is kept as an earlier version.`,
+        action: () => void fetchSaves(),
+      },
+    ];
+  });
+
   const listItems = $derived.by((): MenuItem[] => {
     const list = slots ?? [];
     const keys = slotKeys(list.map((save) => save.slot));
     return [
+      // Nothing else on this screen waits for an answer.
+      ...(asks.length
+        ? ([
+            {
+              key: 'd',
+              label: `Choose for ${asks.length === 1 ? slotLabel(asks[0]!.slot) : `${asks.length} slots`}`,
+              state: 'SAVED ON TWO DEVICES',
+              tone: 'amber',
+              icon: 'warning',
+              disabled: running || cloudBusy !== null,
+              note: running ? 'Close the running simulation first.' : `Shows the save here and the one in your ${cloud}, side by side. The one you do not choose is kept as an earlier version.`,
+              action: () => {
+                message = null;
+                choiceSelected = 0;
+                choosing = asks[0]!;
+              },
+            },
+          ] satisfies MenuItem[])
+        : []),
       ...list.map(
         (save, index): MenuItem => ({
           key: keys[index]!,
@@ -469,39 +661,7 @@
           : 'Accepts archives exported here, or a zipped SAVEGAME folder from a desktop install.',
         action: () => zipInput?.click(),
       },
-      ...(sys.cloud.linked
-        ? ([
-            {
-              key: 'u',
-              label: `Upload to ${cloud}`,
-              icon: 'export-save',
-              disabled: cloudBusy !== null || !list.length,
-              note: list.length
-                ? `Sends the saves that are newer here than in your ${cloud}. A save that is newer there is never replaced.`
-                : 'There are no saves here to upload.',
-              action: () => void uploadSaves(),
-            },
-            {
-              key: 'f',
-              label: `Fetch from ${cloud}`,
-              icon: 'import-save',
-              disabled: cloudBusy !== null || running,
-              note: running
-                ? 'Close the running simulation first.'
-                : `Brings in the saves that are newer in your ${cloud} than here. What they replace is kept as an earlier version.`,
-              action: () => void fetchSaves(),
-            },
-          ] satisfies MenuItem[])
-        : ([
-            {
-              key: 'u',
-              label: 'Keep saves in your cloud',
-              state: 'NOT LINKED',
-              icon: 'cloud',
-              note: 'Optional. Link your own Dropbox or Google Drive to carry saves between devices.',
-              action: () => go('settings/cloud'),
-            },
-          ] satisfies MenuItem[])),
+      ...cloudItems,
       // Only while there is something to put back.
       ...(erased.length
         ? ([
@@ -536,7 +696,7 @@
           : game && !sys.playable(game)
             ? `Load ${gameDef(gameDef(game).mod!.base).title} first: this game is played on it.`
             : 'Starts the game and goes straight into this save.',
-      action: () => game && open && void launchGame(game, open.slot),
+      action: () => game && open && void launchGame(game, { slot: open.slot }),
     },
     {
       key: 'm',
@@ -570,9 +730,11 @@
       disabled: running,
       note: running
         ? 'Close the running simulation first.'
-        : open?.valid
-          ? 'Takes the save out of its slot. It can be put back for a week.'
-          : 'Cannot be undone: the slot holds no save the console can read.',
+        : undecided
+          ? `Leaves the slot to the save your ${cloud} holds in it.`
+          : open?.valid
+            ? 'Takes the save out of its slot. It can be put back for a week.'
+            : 'Cannot be undone: the slot holds no save the console can read.',
       action: () => (confirm = 'delete'),
     },
     { key: '0', label: 'Back', action: closeSlot },
@@ -586,6 +748,7 @@
     drive: 'Replaced by a save fetched from Google Drive',
     erase: 'Erased',
     edit: 'Replaced when the save was modified',
+    passed: 'Made on another device, and not the one you kept',
   } as const;
 
   const versionItems = $derived<MenuItem[]>([
@@ -649,6 +812,39 @@
     { key: 'y', label: 'Yes, erase it', danger: true, action: () => void remove() },
   ];
 
+  /** The save of the slot being chosen for that is here. */
+  const mine = $derived(slots?.find((save) => save.slot === choosing?.slot) ?? null);
+
+  const choiceItems = $derived.by((): MenuItem[] => {
+    if (!choosing) return [];
+    const { here, there } = choosing;
+    const level = (sheet: Character | null | undefined) => (sheet?.level ? `LEVEL ${sheet.level}, ` : '');
+    const told = (save: Pick<SaveHeader, 'character' | 'map' | 'mapIndex' | 'elevation' | 'gameDate' | 'gameClock'>) =>
+      `${save.character}, ${where(save)}, ${save.gameDate}, ${save.gameClock} hours.`;
+    return [
+      {
+        key: 'h',
+        label: `Here${mine?.valid ? `: "${mine.description || 'no description'}"` : ''}`,
+        state: `${level(mine?.sheet)}${ago(here?.savedAt ?? 0)}`,
+        icon: 'save',
+        disabled: deciding || running,
+        note: mine?.valid ? told(mine) : undefined,
+        action: () => void choose('here'),
+      },
+      {
+        key: 'c',
+        label: `In ${cloud}${theirs?.header ? `: "${theirs.header.description || 'no description'}"` : ''}`,
+        state: `${level(theirs?.sheet)}${ago(there?.savedAt ?? 0)}`,
+        tone: theirs && !theirs.header ? 'alert' : undefined,
+        icon: 'cloud',
+        disabled: deciding || running || !theirs?.header,
+        note: !theirs ? `Reading it from ${cloud}...` : theirs.header ? told(theirs.header) : 'It is not a save the console can read.',
+        action: () => void choose('there'),
+      },
+      { key: '0', label: 'Decide later', icon: 'back', note: 'Both stay as they are. The game plays the one here.', action: () => (choosing = null) },
+    ];
+  });
+
   const fetchItems: MenuItem[] = [
     {
       key: 'n',
@@ -706,6 +902,35 @@
 
   {#if slots === null}
     <p class="gap">READING ARCHIVES<span class="cursor"></span></p>
+  {:else if choosing}
+    {@const shown = choiceSelected === 1 ? { thumbnail: theirs?.header?.thumbnail, sheet: theirs?.sheet } : { thumbnail: mine?.thumbnail, sheet: mine?.sheet }}
+    <div class="columns portrait">
+      <div>
+        <p class="gap amber">{slotLabel(choosing.slot)} WAS SAVED HERE AND ON ANOTHER DEVICE.</p>
+        <p class="prose">
+          Choose which of the two saves the slot keeps, here and in your {cloud}. The other is not lost: it stays here
+          as an earlier version of the slot.
+        </p>
+        <Menu items={choiceItems} label={`Which save ${slotLabel(choosing.slot)} keeps`} bind:selected={choiceSelected} />
+        {#if deciding}
+          <p class="gap" role="status">SETTLING IT<span class="cursor"></span></p>
+        {/if}
+      </div>
+      <aside class="board gap" aria-label={choiceSelected === 1 ? `The save in ${cloud}` : 'The save here'}>
+        {#if choiceSelected === 2}
+          <Glyph name="back" />
+        {:else}
+          {#if shown.thumbnail && palette}
+            <Thumbnail pixels={shown.thumbnail} {palette} label="The screen when this was saved" />
+          {:else}
+            <Glyph name={choiceSelected === 1 ? 'cloud' : 'save'} />
+          {/if}
+          {#if shown.sheet}
+            <Sheet character={shown.sheet} {game} {facts} />
+          {/if}
+        {/if}
+      </aside>
+    </div>
   {:else if confirm === 'import' && pendingImport}
     <div class="signed ask gap">
       <Glyph name="warning" tone="amber" />
@@ -750,13 +975,19 @@
       <div>
         <p class="amber">ERASE {slotLabel(open.slot)} "{open.description}"?</p>
         <p>
-          {#if open.valid}
+          {#if !open.valid}
+            This cannot be undone: the slot holds no save the console can read.
+          {:else if undecided}
+            It is kept as an earlier version of the slot.
+          {:else}
             It is kept for a week under Erased saves{#if open.versions}, with its {plural(open.versions, 'earlier version')},{/if}
             and can be put back from there.
-          {:else}
-            This cannot be undone: the slot holds no save the console can read.
           {/if}
-          {#if sys.cloud.linked && isSynced(game, open.slot)}Its copy in your {cloud} is erased as well.{/if}
+          {#if undecided}
+            The save your {cloud} holds in this slot takes its place.
+          {:else if sys.cloud.linked && isSynced(game, open.slot)}
+            Its copy in your {cloud} is erased as well.
+          {/if}
         </p>
       </div>
     </div>
@@ -833,7 +1064,23 @@
       {@render earlier('This save')}
     </div>
   {:else}
-    {#if !slots.length}
+    {#if sys.syncing && sys.sync.error && !sys.sync.busy}
+      <div class="panel signed warn reminder" role="status">
+        <Glyph name="warning" tone="amber" />
+        <div>
+          <p class="amber">NOT IN SYNC WITH {cloud.toUpperCase()}</p>
+          <p class="why">{sys.sync.error}</p>
+        </div>
+      </div>
+    {:else if sys.syncing}
+      <p class="gap dim">
+        {sys.sync.busy ? `${sys.sync.busy}...` : `KEPT IN SYNC WITH ${cloud.toUpperCase()}${sys.sync.at ? `. CHECKED ${ago(sys.sync.at)}` : ''}.`}
+        {slots.length ? '' : 'NO SAVED GAMES YET.'}
+      </p>
+      {#each sys.sync.problems[game] ?? [] as problem (problem)}
+        <p class="alert">{problem}</p>
+      {/each}
+    {:else if !slots.length}
       <p class="gap dim">NO SAVED GAMES YET. Saves made in the game (F4, or F6 for a quick save) and its autosaves appear here.</p>
     {:else if !sys.exported[game]}
       <div class="panel signed warn reminder" role="status">

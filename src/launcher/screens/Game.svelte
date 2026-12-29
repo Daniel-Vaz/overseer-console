@@ -200,7 +200,7 @@
               label: 'Continue',
               state: `SLOT ${String(resume.slot).padStart(2, '0')}, ${ago(resume.savedAt)}`,
               note: `Straight into your latest save${forMod}: "${resume.description || 'no description'}", ${resume.character}${resume.level ? ` (level ${resume.level})` : ''}, ${whereabouts(sys.places[playing], resume)}, ${resume.gameDate}.`,
-              action: () => void launchGame(playing, resume.slot, game),
+              action: () => void launchGame(playing, { slot: resume.slot, latest: true, from: game }),
             },
           ]
         : []),
@@ -214,7 +214,7 @@
           : modded
             ? `Starts at the main menu of ${modName(playing)}, played on ${def.title}: new game, load game, options.`
             : `Starts at the main menu of ${def.title}: new game, load game, options.`,
-        action: () => void launchGame(playing, undefined, game),
+        action: () => void launchGame(playing, { from: game }),
       },
       {
         label: 'Mod',

@@ -11,10 +11,11 @@
  * engine knows most of it by heart (tables.ts) and reads only the words and
  * vault13.gam.
  */
-import { messages, sections } from '../gamefacts';
+import { sections } from '../gamefacts';
 import type { GameData } from '../gamedata';
 import { gameDef } from '../games';
 import { Ini } from '../ini';
+import { readWords } from '../words';
 import {
   FO1_DRUGS,
   FO1_FIND_WATER_CHIP,
@@ -193,11 +194,9 @@ async function townList(data: GameData): Promise<number[][] | null> {
 export async function readWorld(data: GameData): Promise<World> {
   const def = gameDef(data.game);
   const engine = def.engine.id;
-  const text = async (name: string): Promise<Map<number, string>> => {
-    const bytes = await data.read(`text/english/game/${name}`);
-    return bytes ? messages(bytes) : new Map();
-  };
-  const [pipboy, editor, places, proto, questWords] = await Promise.all(['pipboy.msg', 'editor.msg', 'map.msg', 'proto.msg', 'quests.msg'].map(text)) as Map<number, string>[];
+  const [pipboy, editor, places, proto, questWords] = await Promise.all(
+    ['pipboy.msg', 'editor.msg', 'map.msg', 'proto.msg', 'quests.msg'].map((name) => readWords(data, name)),
+  );
   const word = (list: Map<number, string>, number: number) => list!.get(number) ?? '';
   const gam = await data.read('data/vault13.gam');
   const variables = gam ? readVariables(gam) : [];

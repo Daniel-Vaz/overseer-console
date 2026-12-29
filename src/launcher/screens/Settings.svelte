@@ -10,9 +10,13 @@
   import { PICTURE_NAMES, step } from '../picture';
   import { sfx } from '../sfx';
   import { consoleState as sys } from '../state.svelte';
+  import { syncState } from '../sync';
   import type { MenuItem } from '../types';
 
   let { go }: { go: (path: string) => void } = $props();
+
+  /** How the saves stand with the cloud, where they are kept in sync. */
+  const sync = $derived(syncState());
 
   const CACHE_STEPS = [96, 192, 384, 768];
   const SCALINGS: readonly Settings['scaling'][] = ['fill', 'integer', 'smooth'];
@@ -160,8 +164,8 @@
       state: s.improvements ? 'ON' : 'OFF',
       // Kept to two lines: the list is long, and the manual has the whole of it.
       note: s.improvements
-        ? 'Fallout 2 and its mods with what the engine adds: SHIFT lights up what lies on the ground, a wider inventory, doors that open by themselves. The manual lists it all.'
-        : 'Fallout 2 and its mods as the original engine played them.',
+        ? 'SHIFT lights up what lies on the ground; Fallout 2 and its mods also get a wider inventory and doors that open by themselves. The manual lists it all.'
+        : 'The games as the original engines played them.',
       ...toggle('improvements'),
     },
     {
@@ -254,10 +258,13 @@
       group: STORAGE_GROUP,
       label: 'Cloud link',
       icon: 'cloud',
-      state: sys.cloud.linked ? sys.cloud.name.toUpperCase() : 'NOT LINKED',
+      state: sys.cloud.linked ? `${sys.cloud.name.toUpperCase()}${sync ? `, ${sync.word}` : ''}` : (sync?.word ?? 'NOT LINKED'),
+      tone: sync?.tone,
       note: sys.cloud.linked
-        ? `Linked to the ${sys.cloud.name} of ${sys.cloud.account}. Open to put games and mods in it, change its folders or unlink.`
-        : 'Optional. Keep saves in your own Dropbox or Google Drive to move them between devices, and load game files from it.',
+        ? `Linked to the ${sys.cloud.name} of ${sys.cloud.account}. Open to ${sync ? '' : 'have your saves kept in sync, '}put games and mods in it, change its folders or unlink.`
+        : sync
+          ? 'Your cloud has ended the link, so saves are no longer synced. Open to link it again.'
+          : 'Optional. Keep saves in your own Dropbox or Google Drive to move them between devices, and load game files from it.',
       action: () => go('settings/cloud'),
     },
     { key: '0', label: 'Back', icon: 'back', action: () => go('') },

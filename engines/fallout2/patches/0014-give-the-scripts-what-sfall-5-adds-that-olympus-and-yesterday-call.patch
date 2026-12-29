@@ -35,7 +35,7 @@ index 50783f1..828e924 100644
  void characterEditorHandleLevelUp(int level);
  int characterEditorGetPerkSelectionLevel();
 diff --git a/src/combat.cc b/src/combat.cc
-index 40a2589..697d61b 100644
+index 2088a22..3318c03 100644
 --- a/src/combat.cc
 +++ b/src/combat.cc
 @@ -3755,6 +3755,10 @@ int _combat_attack(Object* attacker, Object* defender, HitMode hitMode, HitLocat
@@ -98,7 +98,7 @@ index 40a2589..697d61b 100644
      if (ammoGetCapacity(attack->weapon) > 0) {
          int rounds = 1;
          AmmoCostHookType hookType = AMMO_COST_HOOK_SINGLE_SHOT;
-@@ -5675,6 +5689,11 @@ void _combat_anim_finished()
+@@ -5676,6 +5690,11 @@ void _combat_anim_finished()
  
          _apply_damage(&_main_ctd, true);
  
@@ -111,10 +111,10 @@ index 40a2589..697d61b 100644
          if (attacker == gDude && _combat_highlight == 2) {
              _combat_outline_on();
 diff --git a/src/inventory.cc b/src/inventory.cc
-index 2e77074..1213d5c 100644
+index aac727b..0398c6e 100644
 --- a/src/inventory.cc
 +++ b/src/inventory.cc
-@@ -3732,11 +3732,15 @@ static void inventoryRenderSummary()
+@@ -3731,11 +3731,15 @@ static void inventoryRenderSummary()
                  int maxDamage;
                  int bonusDamage = unarmedGetDamage(hitMode, &minDamage, &maxDamage);
                  int meleeDamage = critterGetStat(_stack[0], STAT_MELEE_DAMAGE);
@@ -132,7 +132,7 @@ index 2e77074..1213d5c 100644
              }
  
              fontDrawText(windowBuffer + offset, formattedText, 120, pitch, COLOR_GREEN);
-@@ -3815,7 +3819,10 @@ static void inventoryRenderSummary()
+@@ -3814,7 +3818,10 @@ static void inventoryRenderSummary()
                          damageMin += 2 * perkGetRank(gDude, PERK_BONUS_HTH_DAMAGE);
                      }
                  }
@@ -144,7 +144,7 @@ index 2e77074..1213d5c 100644
              } else {
                  MessageListItem rangeMessageListItem;
                  rangeMessageListItem.num = 16; // Rng:
-@@ -3832,7 +3839,10 @@ static void inventoryRenderSummary()
+@@ -3831,7 +3838,10 @@ static void inventoryRenderSummary()
                          }
                      }
  

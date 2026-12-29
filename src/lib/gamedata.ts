@@ -13,18 +13,21 @@
  * and kept.
  */
 import { indexDat, readDatEntry, type DatEntry } from './dat';
-import { namedArchives } from './engine/config';
+import { languageOf, namedArchives } from './engine/config';
 import { loadAddons } from './addons';
-import { GAMES, gameDef, type GameId } from './games';
+import { gameDef, type GameId } from './games';
 import { pathKey } from './storage/manifest';
 import { baseFolder, mountGame, openedMods, type Mounted } from './storage/mount';
 import { loadInstall, openInstalled, type Install, type SourceBlob } from './storage/opfs';
 import { listOverlayKeys, readOverlay } from './storage/overlay';
+import { ENGLISH } from './words';
 
 export interface GameData {
   game: GameId;
-  /** The installs read, as one key: when it changes, so may the files. */
+  /** What the files are read from, as one key: when it changes, so may the files (see gameDataKey). */
   key: string;
+  /** The language the game is played in: the folder of text/ its engine looks in (see words.ts). */
+  language: string;
   /** A game file by its path inside the data folder ("text/english/game/perk.msg"), or null. */
   read(path: string): Promise<Uint8Array | null>;
   /** A file the engine opens by plain path from the game folder ("config/perks.ini"), or null. */
@@ -37,14 +40,22 @@ interface Archive {
 }
 
 const SAVES = 'data/savegame/';
+const MODS_ORDER = 'mods/mods_order.txt';
 
 const bytesOf = async (source: SourceBlob): Promise<Uint8Array> => new Uint8Array(await source.arrayBuffer());
 
 /** A file of the folder a game is started in, wherever it is stored. */
 type Opener = (path: string) => Promise<SourceBlob | null>;
 
-/** The archives of the chain, highest first, as the engine would open them. */
-async function chain(game: GameId, mounted: Mounted, open: Opener, plain: (path: string) => Promise<Uint8Array | null>, installConfig: string | undefined): Promise<SourceBlob[]> {
+/** The archives of the chain, highest first, as the engine would open them. `order` is the load order of its mods. */
+async function chain(
+  game: GameId,
+  mounted: Mounted,
+  open: Opener,
+  plain: (path: string) => Promise<Uint8Array | null>,
+  installConfig: string | undefined,
+  order: string | undefined,
+): Promise<SourceBlob[]> {
   const def = gameDef(game);
   const has = (path: string) => mounted.files.has(pathKey(path));
   const names: string[] = [];
@@ -58,8 +69,7 @@ async function chain(game: GameId, mounted: Mounted, open: Opener, plain: (path:
     if (named.patches && has(named.patches)) names.push(named.patches);
     // Mods are opened in the order their list gives, each above the one before. The list may have been
     // changed by the player under the mod's Components, and the add-ons laid over the game add to it.
-    const list = await plain('mods/mods_order.txt');
-    for (const mod of openedMods(mounted, list ? new TextDecoder('latin1').decode(list) : undefined).reverse()) {
+    for (const mod of openedMods(mounted, order).reverse()) {
       if (has(`mods/${mod}`)) names.push(`mods/${mod}`);
     }
     // The patch archives, numbered from 000 for as long as there is a next one, the last above the rest.
@@ -79,15 +89,39 @@ async function chain(game: GameId, mounted: Mounted, open: Opener, plain: (path:
   return sources;
 }
 
-async function open(game: GameId): Promise<GameData | null> {
+/** What a game's files are read from: its own install, that of the game it is played on (for a mod), and its add-ons. */
+interface Sources {
+  install: Install;
+  base: Install | null;
+  addons: Install[];
+  /** All of that as one key, with when the player last changed the load order. */
+  key: string;
+}
+
+/** Null when the game is not installed (for a mod: when the game it is played on is not either). */
+async function sourcesOf(game: GameId): Promise<Sources | null> {
   const def = gameDef(game);
-  if (!def) return null;
-  const install = await loadInstall(game);
+  const install = def ? await loadInstall(game) : null;
   if (!install) return null;
   const base = def.mod ? await loadInstall(def.mod.base) : null;
   if (def.mod && !base) return null;
-  const format = def.datFormat;
   const addons = await loadAddons(game);
+  const order = await readOverlay(game, MODS_ORDER).catch(() => undefined);
+  const installs = [install, base, ...addons].map((each) => (each ? `${each.manifest.game}:${each.manifest.install}` : ''));
+  return { install, base, addons, key: [...installs, order?.mtime ?? ''].join('/') };
+}
+
+/**
+ * What a game's files are read from, as one key: it changes with an import,
+ * an eject, and an add-on or a component switched on or off. Null when the
+ * game's files are not all there.
+ */
+export async function gameDataKey(game: GameId): Promise<string | null> {
+  return (await sourcesOf(game))?.key ?? null;
+}
+
+async function open(game: GameId, { install, base, addons, key }: Sources): Promise<GameData> {
+  const format = gameDef(game).datFormat;
   const mounted = mountGame(game, install.manifest, base?.manifest, addons.map((addon) => addon.manifest));
   const installs: Record<'own' | 'base', Install | null> = { own: install, base };
   const openMounted: Opener = async (path) => {
@@ -121,11 +155,14 @@ async function open(game: GameId): Promise<GameData | null> {
     const source = await openMounted(path);
     return source ? bytesOf(source) : null;
   };
-  const archives: Archive[] = (await chain(game, mounted, openMounted, plain, install.manifest.installConfig)).map((source) => ({ source, index: null }));
+  const list = await plain(MODS_ORDER);
+  const order = list ? new TextDecoder('latin1').decode(list) : undefined;
+  const archives: Archive[] = (await chain(game, mounted, openMounted, plain, install.manifest.installConfig, order)).map((source) => ({ source, index: null }));
 
   return {
     game,
-    key: installsKey(install, base, addons),
+    key,
+    language: languageOf(mounted, install.manifest, base?.manifest, order) ?? ENGLISH,
     async read(path) {
       const key = pathKey(path);
       const own = loose.get(key);
@@ -149,27 +186,21 @@ async function open(game: GameId): Promise<GameData | null> {
   };
 }
 
-/** The installs a game's files are read from, as one key: an import, an eject, an add-on switched on or off changes it. */
-function installsKey(install: Install, base: Install | null, addons: Install[]): string {
-  return [install, base, ...addons].map((each) => (each ? `${each.manifest.game}:${each.manifest.install}` : '')).join('/');
-}
-
-const opened = new Map<GameId, Promise<GameData | null>>();
+const opened = new Map<GameId, { key: string; data: Promise<GameData> }>();
 
 /**
  * The files of a game, or null when it is not installed (for a mod: when
- * the game it is played on is not either). Kept while the installs stay the
- * same; an import or an eject is noticed the next time this is asked.
+ * the game it is played on is not either). Kept while what they are read
+ * from stays the same; a change is noticed the next time this is asked.
  */
 export async function openGameData(game: GameId): Promise<GameData | null> {
-  const known = await opened.get(game)?.catch(() => null);
-  if (known) {
-    const install = await loadInstall(game);
-    const mod = GAMES[game]?.mod;
-    const base = mod ? await loadInstall(mod.base) : null;
-    if (install && installsKey(install, base, await loadAddons(game)) === known.key) return known;
-  }
-  const promise = open(game);
-  opened.set(game, promise);
-  return promise;
+  const sources = await sourcesOf(game);
+  if (!sources) return null;
+  const known = opened.get(game);
+  if (known?.key === sources.key) return known.data;
+  const data = open(game, sources);
+  opened.set(game, { key: sources.key, data });
+  // One that failed is opened again the next time.
+  data.catch(() => opened.get(game)?.data === data && opened.delete(game));
+  return data;
 }

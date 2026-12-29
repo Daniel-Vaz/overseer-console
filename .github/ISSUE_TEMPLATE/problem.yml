@@ -1,0 +1,26 @@
+name: Problem report
+description: Something in the console, or in a game played on it, did not go as it should.
+# The console opens this form with its fields filled in, by their ids (see src/lib/report.ts).
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The console writes most of this for you. In a game, press **F9** and choose **Report a problem**; anywhere
+        else, it is in the manual, at the end of **System faults**.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What did you do, and what happened? A screenshot helps.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What I expected
+  - type: textarea
+    id: report
+    attributes:
+      label: What the console knows
+      description: Filled in by the console. It names no accounts, saves or files of yours.

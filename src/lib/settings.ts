@@ -38,9 +38,9 @@ export interface Settings {
   /** Go straight to the game's main menu instead of playing its intro movies. */
   skipIntro: boolean;
   /**
-   * Fallout 2 with what its engine adds to the original (items lit up on a
-   * key, a wider inventory, doors that open as you walk into them...), or as
-   * the original played. The other games are not changed by it.
+   * The games with what their engines add to the originals (items lit up on a
+   * key; in Fallout 2 also a wider inventory, doors that open as you walk into
+   * them...), or as the originals played. A mod made with them keeps them.
    */
   improvements: boolean;
   /** How many times as fast as normal a game runs while fast forward is on. */
@@ -49,6 +49,8 @@ export interface Settings {
   autosave: number;
   /** Autosave, in the same slots, on arriving on another map. */
   autosaveMaps: boolean;
+  /** Keep the saves in sync with the cloud this browser is linked to, without being asked each time (see cloud/sync.ts). */
+  cloudSync: boolean;
   /** Scanlines, glow and flicker on the console itself. */
   crt: boolean;
   /** Key clicks and beeps on the console itself. */
@@ -105,6 +107,8 @@ export const DEFAULT_SETTINGS: Settings = {
   fastForward: 3,
   autosave: 10,
   autosaveMaps: true,
+  // Nothing leaves this browser until the player says so.
+  cloudSync: false,
   crt: true,
   sound: true,
   vault: true,
@@ -183,6 +187,7 @@ export function loadSettings(): Settings {
     // Saved before arrivals were a choice: autosaves that were on are on for arrivals too, and off stays off.
     if (typeof parsed.autosaveMaps !== 'boolean') merged.autosaveMaps = typeof parsed.autosave === 'number' ? merged.autosave > 0 : DEFAULT_SETTINGS.autosaveMaps;
     if (typeof merged.improvements !== 'boolean') merged.improvements = DEFAULT_SETTINGS.improvements;
+    if (typeof merged.cloudSync !== 'boolean') merged.cloudSync = DEFAULT_SETTINGS.cloudSync;
     if (!Number.isFinite(merged.cacheMb)) merged.cacheMb = DEFAULT_SETTINGS.cacheMb;
     merged.cacheMb = Math.min(1024, Math.max(32, Math.round(merged.cacheMb)));
     return merged;

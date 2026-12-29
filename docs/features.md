@@ -8,6 +8,7 @@ own **Operations manual** (entry 6 of the main directory) explains each of these
 - [Mods](#mods)
 - [Playing](#playing)
 - [Touch screens](#touch-screens)
+- [Controllers](#controllers)
 - [Saves](#saves)
 - [Save archives](#save-archives)
 - [Save editor](#save-editor)
@@ -20,6 +21,8 @@ own **Operations manual** (entry 6 of the main directory) explains each of these
 - **Your own copy of the games.** No game data is hosted or distributed here. You need to own them
   ([GOG](https://www.gog.com/game/fallout), [Steam](https://store.steampowered.com/app/38400), Epic).
 - **Fallout and Fallout 2**, played by the open source Community Edition engines, compiled to WebAssembly.
+- **Copies in other languages.** A French or Russian copy is played in its language, and the console names perks,
+  items and places the way that copy does. The save editor takes names in its letters.
 - **Games from a folder, a zip, or your cloud.** Pick the folder a store installed the game to, or drop it on the
   console. A game folder can also be loaded as one zip of it, which is how a whole game, music included, gets onto
   a device that cannot pick folders; or from your own Dropbox or Google Drive (see [Dropbox link](dropbox.md) and
@@ -101,9 +104,9 @@ own **Operations manual** (entry 6 of the main directory) explains each of these
   new picture a few seconds later.
 - **Fast forward.** F8 runs a game several times as fast, for the long walk across a map and the turns of a
   dozen rats, and back again.
-- **Fallout 2 with what its engine adds, or without.** One setting switches on items that light up on a key,
-  a wider inventory, companions' own inventories, doors that open as you walk into them and more, for Fallout 2
-  and its mods; switched off, the game plays as the original did.
+- **The games with what their engines add, or without.** One setting has Shift light up what lies on the ground in
+  Fallout, Fallout 2 and their mods, and gives Fallout 2 and its mods a wider inventory, companions' own inventories,
+  doors that open as you walk into them and more; switched off, the games play as the originals did.
 - **A console menu over the game.** F9 freezes the game and its clock and opens the console's own menu:
   resume, fullscreen, back to the console, and the keys. Switching to another tab freezes it too.
 - **Fullscreen.** F11, or from the F9 menu.
@@ -131,6 +134,32 @@ ALL, then ENTER, moves a whole stack. Up to four buttons of the player's own, fo
 choose in the console menu: switching hands, resting, a skill, or any key of the keyboard. Inventories, containers
 and traders' goods scroll under a swiping finger, as a phone's lists do.
 
+## Controllers
+
+An Xbox, PlayStation or Switch controller works the console and plays Fallout, Fallout 2 and their mods. Press a
+button of it, and the line under each screen names that controller's buttons. In the console the D-pad or the left
+stick selects, A opens, B goes back, and MENU on the main directory continues the latest save.
+
+| Button | In the game |
+| --- | --- |
+| Left stick | Move the pointer |
+| Right stick | Scroll the map, or a list |
+| A | Click. Hold for the action menu or a drag |
+| X | Switch the cursor between walking and using |
+| B / MENU | ESC / ENTER |
+| Y | Inventory |
+| D-pad | Up skilldex, right Pip-Boy, down character, left map |
+| RT | Start a fight. In a fight, end your turn |
+| LT | Hold it to light up what lies on the ground |
+| LB / RB | Use the other hand / next attack mode of the weapon in hand |
+| VIEW + RB / VIEW + LB | Quick save into slot 07, quick load from it |
+| Stick clicks | Left: centre on you. Right: fast forward |
+| VIEW | The console menu |
+
+When a game asks for text a keyboard comes up, and the D-pad and A type on it. Firefox and Safari want one key press or
+click before a page may make a sound, and the start of a game asks for it; they open their file pickers for a mouse or a
+key only. The Van Buren demo has no controller support.
+
 ## Saves
 
 - **Saves as in the originals.** Saved games work as they always did, and can be exported to and imported
@@ -156,6 +185,10 @@ and traders' goods scroll under a swiping finger, as a phone's lists do.
 - **A cloud link, if you want one.** Carry saves between devices, and games and mods to any of them, through your own
   Dropbox (2 GB free) or Google Drive (up to 15 GB free), one at a time. See [Dropbox link](dropbox.md) and
   [Google Drive link](google-drive.md).
+- **Saves in sync, if you want that too.** With a cloud linked, one switch has each save sent there as the game makes
+  it, and what your other devices saved fetched as the console opens and before a game starts. A slot saved on two
+  devices is left alone until you have chosen between them, side by side. See
+  [Saves in sync](cloud-storage.md#saves-in-sync).
 
 ## Save archives
 
@@ -200,14 +233,14 @@ still for those who have asked their system for less motion, and can be switched
 
 When something goes wrong, the console writes up what it knows the same way every time: its build, the game or mod
 and its engine, add-ons, settings, the browser and the machine, and the engine's last words. It is on a game's menu
-(F9) and its System fault screen, and in the manual's chapter on faults. It can be opened as a new
-[issue on GitHub](https://github.com/Daniel-Vaz/overseer-console/issues) with all of it filled in, under a title that
-starts with the game and the kind of problem, copied, or saved as a file. Nothing is sent by itself, and it names no
-accounts, saves or files of yours.
+(F9) and its System fault screen, and in the manual's chapter on faults. You say what went wrong in a few words, which
+become its title. It can be opened as a new [issue on GitHub](https://github.com/Daniel-Vaz/overseer-console/issues)
+with all of it filled in, copied, or saved as a file. Nothing is sent by itself, and it names no accounts, saves or
+files of yours.
 
 ## Privacy
 
 **No server, no account, no tracking.** Game files and saves stay in the browser's private storage on your
-device. Nothing is uploaded, unless you link your own Dropbox or Google Drive: then what you choose to upload (saves,
-and the games and mods you put there) goes to a folder of the console's own there and nowhere else, and the link
+device. Nothing is uploaded, unless you link your own Dropbox or Google Drive: then the saves you upload or have kept
+in sync, and the games and mods you put there, go to a folder of the console's own there and nowhere else, and the link
 reaches nothing else in your cloud.

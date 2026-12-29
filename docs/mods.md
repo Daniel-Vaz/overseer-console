@@ -35,7 +35,7 @@ ship:
 | Mod | Version | What is downloaded | How |
 | --- | --- | --- | --- |
 | Fallout Et Tu | 2.0.3911 | `Fallout1in2.zip`, 394 MB | Fetched by Dropbox, or by your browser |
-| Restoration Project | 2.4.34 | `rpu_v2.4.34.zip`, 827 MB | Fetched by Dropbox, or by your browser |
+| Restoration Project | 2.4.35 | `rpu_v2.4.35.zip`, 797 MB | Fetched by Dropbox, or by your browser |
 | Fallout: Sonora | 1.16.4E | `Fallout_Sonora_1.16.4E.zip`, 1.6 GB | Fetched by Dropbox, or by your browser |
 | Olympus 2207 | 1.1 | `Olympus-2207-English.zip`, 1.7 GB | Fetched by Dropbox, or by your browser |
 | Fallout 1.5: Resurrection | 1.5 | `FoRes_EN_1_5.zip`, 342 MB | By your browser, from its Webshare page (no account needed) |
@@ -72,7 +72,8 @@ game nor another mod sees them.
 **Components** switch the parts of a mod its load order (`mods/mods_order.txt`) names on and off: what its installer
 would offer as options, such as the Restoration Project's world map or companions' armour, or Fallout Et Tu's
 language packs. The change is kept with the mod's saves, over the file it came with, and *As the mod comes* puts
-it back.
+it back. With a language pack on, the game is played in that language, and the console names perks, items and places
+in it too.
 
 **Settings** shows the settings files a mod brings (the `.ini` files its scripts read, such as the Restoration
 Project's copy of FO2tweaks' `fo2tweaks.ini`) as lists: a setting of 0 or 1 is a switch, a number is stepped with the
@@ -114,6 +115,9 @@ What it may bring, and where it goes:
   them. Fallout's engine reads only Fallout's own archives, so for Fallout they stay loose files.
 - **Music**, in a music folder or as the tracks alone: it goes where the game or mod keeps its own, in place of its
   tracks of the same name.
+- **A translation**, as one archive named after its language, as the Restoration Project's are (`rpu_french.dat`, in
+  the translations zip of its release: unpack that and load the one you want). While it is on, the game is played in
+  that language. What it leaves out stays in English.
 
 Its sfall settings (`ddraw.ini`) are used only where what it is laid over has none, and sfall itself (`ddraw.dll`) is
 left out: the engine has what add-ons need of it built in. Its scripts find in `ddraw.ini` what they would where sfall

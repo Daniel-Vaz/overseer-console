@@ -25,7 +25,7 @@
   });
 
   const changes = $derived(editor.changes);
-  const header = $derived(parseSaveHeader(editor.original.data));
+  const header = $derived(parseSaveHeader(editor.original.data, editor.original.language));
 
   const rows = $derived.by((): LedgerRow[] => [
     ...changes.map(

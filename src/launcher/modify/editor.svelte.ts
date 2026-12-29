@@ -47,6 +47,7 @@ import { EQUIPPED, type MappedItem } from '../../lib/modify/savemap';
 import { storeSession, type EditorSession } from '../../lib/modify/session';
 import { questState, standing, townStanding, variableName, type Quest } from '../../lib/modify/world';
 import { gameDef } from '../../lib/games';
+import { decodeWords, encodeWords } from '../../lib/words';
 
 export interface Change {
   id: string;
@@ -176,8 +177,10 @@ export class Editor {
   // Changing things
   // -------------------------------------------------------------------
 
+  /** A name or a description, as far as the game has the letters for it. */
   setText(field: 'name' | 'description', value: string): void {
-    this.record[field] = value.replace(/[^\x20-\x7e]/g, '');
+    const { language } = this.original;
+    this.record[field] = decodeWords(encodeWords(value, language), language).trim();
   }
 
   setGender(gender: number): void {
@@ -702,7 +705,7 @@ export class Editor {
     markForContinue(this.session.game, this.session.slot, savedAt);
     // From here on the save in the slot is the one being changed.
     const updatedParty = party && partyMap ? await refreshParty(this, partyMap) : party;
-    const original = readSave(data, this.original.layout, (pid) => this.catalog.items.get(pid)?.kind, updatedParty);
+    const original = readSave(data, this.original.layout, (pid) => this.catalog.items.get(pid)?.kind, updatedParty, this.original.language);
     this.session = { ...this.session, original, savedAt };
     this.record = copyRecord(original.record);
     this.generation++;

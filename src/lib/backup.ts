@@ -34,7 +34,7 @@ export function lastExport(game: GameId): ExportMark | null {
   const mark = readMarks()[game];
   if (mark && Number.isFinite(mark.at) && PLACES.includes(mark.to)) return mark;
   // Uploaded before the console kept track: Dropbox holds a save from here no older than the newest one it got.
-  const synced = Object.values(loadSynced(game)).map((save) => save.savedAt).filter(Number.isFinite);
+  const synced = Object.values(loadSynced(game)).map((save) => save.savedAt).filter((at) => at > 0);
   return synced.length ? { at: Math.max(...synced), to: 'dropbox' } : null;
 }
 

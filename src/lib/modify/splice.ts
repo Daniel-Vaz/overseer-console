@@ -36,9 +36,10 @@ export class Splicer {
     this.changed.push([at, at + 2]);
   }
 
-  text(at: number, length: number, value: string): void {
+  /** A field of text, zeros after it. */
+  text(at: number, length: number, value: Uint8Array): void {
     this.copy.fill(0, at, at + length);
-    for (let i = 0; i < Math.min(value.length, length - 1); i++) this.copy[at + i] = value.charCodeAt(i) & 0xff;
+    this.copy.set(value.subarray(0, length - 1), at);
     this.changed.push([at, at + length]);
   }
 

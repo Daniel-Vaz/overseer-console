@@ -115,6 +115,19 @@ describe('what a deck plays', () => {
   });
 });
 
+describe('saves in sync with the cloud', () => {
+  it('are so only once the player says so', () => {
+    expect(loadSettings().cloudSync).toBe(false);
+    // Neither settings from before there was such a choice, nor a value it does not know, switch it on.
+    localStorage.setItem(KEY, JSON.stringify({ sound: false, autosave: 5 }));
+    expect(loadSettings().cloudSync).toBe(false);
+    localStorage.setItem(KEY, JSON.stringify({ cloudSync: 'yes' }));
+    expect(loadSettings().cloudSync).toBe(false);
+    saveSettings({ ...loadSettings(), cloudSync: true });
+    expect(loadSettings().cloudSync).toBe(true);
+  });
+});
+
 describe("the player's own touch buttons", () => {
   it('are none until chosen, and kept game by game', () => {
     expect(loadSettings().touchButtons).toEqual({});

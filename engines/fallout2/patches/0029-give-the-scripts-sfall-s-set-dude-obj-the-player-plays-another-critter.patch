@@ -52,7 +52,7 @@ index 828e924..af6ef48 100644
  
  #endif /* CHARACTER_EDITOR_H */
 diff --git a/src/combat.cc b/src/combat.cc
-index 4a55bde..e9bb778 100644
+index 3a95513..b396875 100644
 --- a/src/combat.cc
 +++ b/src/combat.cc
 @@ -21,6 +21,7 @@
@@ -74,7 +74,7 @@ index 4a55bde..e9bb778 100644
  
      if (_game_user_wants_to_quit == GAME_QUIT_REQUEST_NONE
          || _game_user_wants_to_quit == GAME_QUIT_REQUEST_END_COMBAT) {
-@@ -7381,4 +7386,9 @@ Attack* combat_get_data()
+@@ -7382,4 +7387,9 @@ Attack* combat_get_data()
      return &_main_ctd;
  }
  
@@ -98,7 +98,7 @@ index 396ed74..c785151 100644
  Object* aiInfoGetFriendlyDead(Object* obj);
  int aiInfoSetFriendlyDead(Object* a1, Object* a2);
 diff --git a/src/critter.cc b/src/critter.cc
-index b7cd3d5..1d0f2f8 100644
+index 6185ac0..69d5a32 100644
 --- a/src/critter.cc
 +++ b/src/critter.cc
 @@ -39,6 +39,7 @@
@@ -122,7 +122,7 @@ index b7cd3d5..1d0f2f8 100644
      char* overrideName = sfallObjectNameGet(obj);
      if (overrideName != nullptr) {
          _name_critter = overrideName;
-@@ -1591,4 +1598,14 @@ SFALL_MEMORY_CALL(0x42DA64, [](const ProgramValue* args, int) {
+@@ -1592,4 +1599,14 @@ SFALL_MEMORY_CALL(0x42DA64, [](const ProgramValue* args, int) {
      return ProgramValue(0);
  });
  
@@ -172,7 +172,7 @@ index bd92b99..a9607b6 100644
      sfall_gl_scr_reset();
      sfall_ini_cache_clear();
 diff --git a/src/interface.cc b/src/interface.cc
-index 6f97cf9..2371911 100644
+index 0a67a79..35daf5d 100644
 --- a/src/interface.cc
 +++ b/src/interface.cc
 @@ -33,6 +33,7 @@
@@ -196,7 +196,7 @@ index 6f97cf9..2371911 100644
      if (animated) {
          Object* item = gInterfaceItemStates[gInterfaceCurrentHand].item;
          WeaponAnimation animationCode = WeaponAnimation::None;
-@@ -3145,4 +3152,26 @@ bool interface_get_current_attack_mode(HitMode* hitMode)
+@@ -3154,4 +3161,26 @@ bool interface_get_current_attack_mode(HitMode* hitMode)
      return true;
  }
  
@@ -296,7 +296,7 @@ index 71c3003..c3d72ee 100644
                  scriptError("\nScript Error: %s: op_has_trait: Trait out of range", program->name);
              }
 diff --git a/src/inventory.cc b/src/inventory.cc
-index 1f7d078..6fcad22 100644
+index 1059979..c61e7b0 100644
 --- a/src/inventory.cc
 +++ b/src/inventory.cc
 @@ -42,6 +42,7 @@
@@ -307,7 +307,7 @@ index 1f7d078..6fcad22 100644
  #include "random.h"
  #include "reaction.h"
  #include "scheduler.h"
-@@ -3192,6 +3193,11 @@ inventory_move_done:
+@@ -3191,6 +3192,11 @@ inventory_move_done:
  // 0x4714E0
  static void _switch_hand(Object* sourceItem, Object** targetSlot, Object** sourceSlot, int itemIndex)
  {
@@ -319,7 +319,7 @@ index 1f7d078..6fcad22 100644
      if (*targetSlot != nullptr) {
          if (itemGetType(*targetSlot) == ITEM_TYPE_WEAPON && itemGetType(sourceItem) == ITEM_TYPE_AMMO) {
              return;
-@@ -7026,4 +7032,14 @@ int inventoryUnwieldSlot(Object* critter, InvenSlot slot)
+@@ -7025,4 +7031,14 @@ int inventoryUnwieldSlot(Object* critter, InvenSlot slot)
      return 0;
  }
  

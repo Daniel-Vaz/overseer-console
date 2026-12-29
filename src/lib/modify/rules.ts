@@ -14,11 +14,11 @@
  * removed or changed (config/Perks.ini), skills (config/Skills.ini), the
  * table of experience per level. They are read here the same way.
  */
-import { messages } from '../gamefacts';
 import type { GameData } from '../gamedata';
 import { gameDef, type GameId } from '../games';
 import { Ini } from '../ini';
 import type { SaveLayout } from '../savefile';
+import { readWords } from '../words';
 import { FO1_PERKS, FO1_SKILLS, FO1_STATS, FO1_TRAIT_PICTURES, FO2_PERKS, FO2_SKILLS, FO2_STATS, FO2_TRAIT_PICTURES } from './tables';
 
 export const PRIMARY = 7;
@@ -337,12 +337,8 @@ export async function readRules(data: GameData): Promise<Rules> {
   const def = gameDef(data.game);
   const engine = def.engine.id;
   const world = def.world;
-  const text = async (name: string): Promise<Map<number, string>> => {
-    const bytes = await data.read(`text/english/game/${name}`);
-    return bytes ? messages(bytes) : new Map();
-  };
   const [statText, skillText, perkText, traitText, editorText] = await Promise.all(
-    ['stat.msg', 'skill.msg', 'perk.msg', 'trait.msg', 'editor.msg'].map(text),
+    ['stat.msg', 'skill.msg', 'perk.msg', 'trait.msg', 'editor.msg'].map((name) => readWords(data, name)),
   ) as [Map<number, string>, Map<number, string>, Map<number, string>, Map<number, string>, Map<number, string>];
   const ddrawBytes = engine === 'fo2' ? await data.plain('ddraw.ini') : null;
   const ddraw = ddrawBytes ? Ini.parse(decode(ddrawBytes)) : null;

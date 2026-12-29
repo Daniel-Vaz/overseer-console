@@ -4,6 +4,7 @@
  * Both games start it with the same big-endian header: who, when, where and a
  * small picture of the screen. Nothing here touches storage.
  */
+import { ENGLISH, decodeWords } from './words';
 
 const SIGNATURE = 'FALLOUT SAVE FILE';
 
@@ -32,19 +33,20 @@ export interface SaveHeader {
 
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 
-function text(bytes: Uint8Array, offset: number, length: number): string {
-  let out = '';
-  for (let i = 0; i < length; i++) {
-    const code = bytes[offset + i] ?? 0;
-    if (code === 0) break;
-    out += String.fromCharCode(code);
-  }
-  return out.trim();
+/** The text of a field so many bytes long, which ends at its first zero. */
+export function fieldText(data: Uint8Array, at: number, length: number, language = ENGLISH): string {
+  const field = data.subarray(at, at + length);
+  const end = field.indexOf(0);
+  return decodeWords(end < 0 ? field : field.subarray(0, end), language);
 }
 
-/** Reads the header of a SAVE.DAT. Returns null when it is not one. */
-export function parseSaveHeader(data: Uint8Array): SaveHeader | null {
-  if (data.length < THUMBNAIL_OFFSET || text(data, 0, 24) !== SIGNATURE) return null;
+/**
+ * Reads the header of a SAVE.DAT. Returns null when it is not one. The save
+ * does not say what language its names are in: the game it is of does.
+ */
+export function parseSaveHeader(data: Uint8Array, language?: string): SaveHeader | null {
+  const text = (at: number, length: number) => fieldText(data, at, length, language).trim();
+  if (data.length < THUMBNAIL_OFFSET || text(0, 24) !== SIGNATURE) return null;
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
   const month = view.getInt16(0x65, false);
   const day = view.getInt16(0x67, false);
@@ -54,11 +56,11 @@ export function parseSaveHeader(data: Uint8Array): SaveHeader | null {
   const clock = 100 * (Math.floor(minutes / 60) % 24) + (minutes % 60);
   const thumbnailEnd = THUMBNAIL_OFFSET + THUMBNAIL_WIDTH * THUMBNAIL_HEIGHT;
   return {
-    character: text(data, 0x1d, 32),
-    description: text(data, 0x3d, 30),
+    character: text(0x1d, 32),
+    description: text(0x3d, 30),
     gameDate: `${String(day).padStart(2, '0')} ${MONTHS[month - 1] ?? '???'} ${year}`,
     gameClock: String(clock).padStart(4, '0'),
-    map: text(data, 0x73, 16).replace(/\.sav$/i, ''),
+    map: text(0x73, 16).replace(/\.sav$/i, ''),
     elevation: view.getInt16(0x6f, false),
     mapIndex: view.getInt16(0x71, false),
     thumbnail: data.length >= thumbnailEnd ? data.subarray(THUMBNAIL_OFFSET, thumbnailEnd) : undefined,

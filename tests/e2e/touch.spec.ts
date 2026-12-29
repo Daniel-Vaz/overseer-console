@@ -339,17 +339,13 @@ for (const game of GAMES) {
     await pause(page, 2000);
     expect(distance(await fingerprint(page), inGame)).toBeLessThan(3);
 
-    // Where a game lights up what lies on the ground, HILITE is a switch: on until pressed again. It holds
-    // its key for the game's script alone, so what is typed below is not shifted (the save says "Touch1").
+    // HILITE lights up what lies on the ground, and is a switch: on until pressed again. It holds its key for
+    // that alone, so what is typed below is not shifted (the save says "Touch1").
     const hilite = deck('lights');
-    const lit = await hilite.isVisible();
-    expect(lit).toBe(game.id === 'fo2');
-    if (lit) {
-      await hilite.tap();
-      await expect(hilite).toHaveAttribute('aria-pressed', 'true');
-      await pause(page, 1000);
-      await expect(hilite).toHaveClass(/armed/);
-    }
+    await hilite.tap();
+    await expect(hilite).toHaveAttribute('aria-pressed', 'true');
+    await pause(page, 1000);
+    await expect(hilite).toHaveClass(/armed/);
 
     // The keyboard: F4 for the save screen. It closes on demand...
     await deck('keys').tap();
@@ -376,11 +372,9 @@ for (const game of GAMES) {
     await key('Enter').tap();
     await expect(page.locator('#toast')).toHaveText('SAVED TO BROWSER STORAGE', { timeout: 30_000 });
     await expect(page.locator('#keys')).toBeHidden({ timeout: 10_000 });
-    if (lit) {
-      await hilite.tap();
-      await expect(hilite).toHaveAttribute('aria-pressed', 'false');
-      await expect(hilite).not.toHaveClass(/armed/);
-    }
+    await hilite.tap();
+    await expect(hilite).toHaveAttribute('aria-pressed', 'false');
+    await expect(hilite).not.toHaveClass(/armed/);
 
     // Quick save and quick load are a button each. Loading throws away what was played since, so it asks twice.
     const shortcut = (code: string) => page.locator(`#deck button[data-key="${code}"]`);
@@ -452,6 +446,18 @@ for (const game of GAMES) {
     await pause(page, 2000);
     expect(distance(await fingerprint(page), beforeMine)).toBeLessThan(3);
 
+    // Back to the quick save, with the rats of Fallout's cave where they were: whoever stands about has them come,
+    // and in a fight the inventory costs action points. While a rat has its turn the game does not hear the button.
+    const startOver = () =>
+      expect(async () => {
+        await shortcut('F7').tap();
+        await expect(page.locator('#toast')).toHaveText('Tap QLOAD again to load the quick save', { timeout: 1000 });
+        await shortcut('F7').tap();
+        await expect(page.locator('#toast')).toHaveText('QUICK LOADED FROM SLOT 07', { timeout: 10_000 });
+        await pause(page, 2000);
+      }).toPass({ timeout: 60_000 });
+    await startOver();
+
     // From here on the browser's own mouse is over the picture, as after a tap
     // on a menu laid over it, or on a laptop with a touch screen. A tap on the
     // deck then reaches the picture as that mouse leaving it, and the game's
@@ -514,6 +520,8 @@ for (const game of GAMES) {
       await fingers.lift();
       await pause(page, 2500);
 
+      await startOver();
+
       // The menu switches the pointer to hybrid: a drag moves it as on a trackpad and clicks nothing,
       // and a tap after it still clicks where the finger is, here the inventory's button.
       await deck('menu').tap();
@@ -529,6 +537,17 @@ for (const game of GAMES) {
       await tap(page, 227, 430);
       await pause(page, 2000);
       expect(distance(await fingerprint(page), still)).toBeGreaterThan(6);
+      await deck('esc').tap();
+      await pause(page, 2000);
+
+      // A drag that ends at the edge of the picture leaves the pointer there, where the game scrolls the map and
+      // answers to no key: the deck's buttons work all the same.
+      await fingers.drag([420, 200], [40, 200], 1);
+      await pause(page, 2000);
+      const atEdge = await fingerprint(page);
+      await page.locator('#deck').getByRole('button', { name: 'Inventory', exact: true }).tap();
+      await pause(page, 2000);
+      expect(distance(await fingerprint(page), atEdge)).toBeGreaterThan(6);
       await deck('esc').tap();
       await pause(page, 2000);
     }

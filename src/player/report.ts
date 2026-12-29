@@ -6,6 +6,7 @@
 import { planLabel } from '../lib/autosave';
 import type { Engine } from '../lib/engine/host';
 import { gameDef, type GameId } from '../lib/games';
+import type { PadMaker } from '../lib/pad';
 import { consoleSection, machineSection, megabytes, pageErrorLines, type Report, type ReportSection } from '../lib/report';
 import { pictureOf, type Settings } from '../lib/settings';
 import { PICTURE_NAMES } from '../launcher/picture';
@@ -23,6 +24,8 @@ export interface PlayerState {
   fast: boolean;
   lights: boolean;
   touch: boolean;
+  /** Whose controller the player uses, or null for none. */
+  pad: PadMaker | null;
   /** The save the game was asked to start from. */
   loadSlot?: number;
   audio: AudioBridgeStats;
@@ -93,7 +96,7 @@ export async function playerReport(state: PlayerState): Promise<Report> {
     ['Played', state.playedMs ? minutes(state.playedMs) : 'not begun'],
   ];
   if (state.loadSlot !== undefined) session.push(['Started from', `save slot ${String(state.loadSlot).padStart(2, '0')}`]);
-  session.push(['Controls', `${state.touch ? 'touch deck' : 'keyboard and mouse'}${document.fullscreenElement ? ', fullscreen' : ''}${state.fast ? ', fast forward on' : ''}${state.lights ? ', highlights on' : ''}`]);
+  session.push(['Controls', `${state.pad ? `controller (${state.pad})` : state.touch ? 'touch deck' : 'keyboard and mouse'}${document.fullscreenElement ? ', fullscreen' : ''}${state.fast ? ', fast forward on' : ''}${state.lights ? ', highlights on' : ''}`]);
   if (engine) {
     const stats = engine.module.overseer.stats();
     session.push(['In a game', engine.inGame() ? 'yes' : 'no (menus or movies)']);

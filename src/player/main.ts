@@ -15,16 +15,20 @@ import suspendedIcon from '../assets/icons/suspended.png';
 import warningIcon from '../assets/icons/warning.png';
 import { QUICK_SAVE_SLOT } from '../lib/autosave';
 import { setAddonOn } from '../lib/addons';
-import { chooseScreen, wantsEngineData } from '../lib/engine/config';
+import { chooseScreen, wantsLights } from '../lib/engine/config';
 import { bootEngine, NoInstallError, StorageUnavailableError, type Engine } from '../lib/engine/host';
 import { gameDef, isGameId, type GameId } from '../lib/games';
 import { syncMods } from '../lib/mods/sync';
-import { issueUrl, keepPageErrors, rememberFault, reportFileName, reportText } from '../lib/report';
+import { padLayout } from '../lib/pad';
+import { issueUrl, keepPageErrors, rememberFault, reportFileName, reportText, WHAT_LIMIT, type Report } from '../lib/report';
 import { addonList, addonsMissing, addonsToSwitchOn, readSaveMeta, type SaveAddon } from '../lib/savemeta';
 import { loadSettings, pictureOf, picturesFor, recordLaunch, saveSettings, type Picture } from '../lib/settings';
+import { isTyping } from '../launcher/keys';
 import { PICTURE_NAMES } from '../launcher/picture';
 import { audioBridgeStats, installAudioBridge } from './audio-bridge';
 import { Autosaver } from './autosave';
+import type { SaveSender } from './cloud';
+import { PadPlay } from './pad';
 import { playerReport, whereOf } from './report';
 import { COMMANDS, OWN_BUTTONS, buttonLabel, ownButtons } from './touch/buttons';
 import { TouchControls, fingerFirst } from './touch/controls';
@@ -78,13 +82,16 @@ const consoleUrl = (game?: GameId, own = false) => {
   return `${import.meta.env.BASE_URL}${route ? `#/${route}` : ''}`;
 };
 
-/** Seen the touch controls explained once; they are not explained again unasked. */
+/** Seen the touch controls, or a controller's, explained once; they are not explained again unasked. */
 const TOUCH_HELP_KEY = 'overseer-console:touch-help';
+const PAD_HELP_KEY = 'overseer-console:pad-help';
 
 let phase: Phase = 'boot';
 let engine: Engine | null = null;
 /** Saves the game every so many minutes of play, once it has begun. */
 let autosaver: Autosaver | null = null;
+/** Sends each save to the player's cloud, where the console keeps them in sync. */
+let sender: SaveSender | null = null;
 let startedAt = 0;
 /** SDL starts with text input switched on; it is switched off once so that the games' own requests stand out. */
 let textInputReset = false;
@@ -93,8 +100,8 @@ let hiddenPause = false;
 /** Fast forward is on: the game's clock runs several times as fast as time. */
 let fast = false;
 let confirmingExit = false;
-/** What the suspended screen shows: the menu itself, the touch help, the pictures or a problem report. */
-let menuView: 'menu' | 'touch' | 'picture' | 'report' | 'buttons' | 'button' = 'menu';
+/** What the suspended screen shows: the menu itself, the controls explained, the pictures or a problem report. */
+let menuView: 'menu' | 'help' | 'picture' | 'report' | 'buttons' | 'button' = 'menu';
 /** The slot (0-based) of the player's own button being given a key, on its screen of the menu. */
 let buttonSlot = 0;
 /** The keyboard was up before the menu brought it up to pick a key with. */
@@ -143,7 +150,30 @@ function glyph(image: string, tone?: 'amber' | 'alert'): HTMLElement {
   return node;
 }
 
-function setHints(pairs: [key: string, label: string][]): void {
+let hintPairs: [key: string, label: string][] = [];
+/** What ESC does on the screen that is up, which is what a controller's line says of its button for it. */
+let hintBack = 'BACK';
+
+function setHints(pairs: [key: string, label: string][], back = 'BACK'): void {
+  hintPairs = pairs;
+  hintBack = back;
+  drawHints();
+}
+
+/** What the gate asks for before the game begins. */
+const gateText = el('span');
+
+/** The line of keys under the screen, or of a controller's buttons while that is what the player uses. */
+function drawHints(): void {
+  gateText.textContent = pad.inUse ? 'PRESS ANY BUTTON TO BEGIN' : fingerFirst() ? 'TAP TO BEGIN' : 'PRESS ANY KEY OR CLICK TO BEGIN';
+  const back: [string, string] = [pad.name('b'), hintBack];
+  const pairs = !pad.inUse
+    ? hintPairs
+    : phase === 'gate'
+      ? ([['ANY BUTTON', 'BEGIN'], back, [pad.name('view'), 'CONSOLE MENU IN GAME']] as typeof hintPairs)
+      : body.querySelector('.actions')
+        ? ([[pad.name('a'), 'CHOOSE'], back] as typeof hintPairs)
+        : [back];
   hints.replaceChildren(
     ...pairs.map(([key, label]) => {
       const span = el('span');
@@ -166,11 +196,13 @@ function hideTerminal(): void {
   terminal.hidden = true;
 }
 
-function actions(buttons: [label: string, onClick: () => void][]): HTMLElement {
+/** A row of buttons. `first`: the one a controller starts on, where that is not the first there is. */
+function actions(buttons: [label: string, onClick: () => void, first?: 'first'][]): HTMLElement {
   const row = el('div', 'actions');
-  for (const [label, onClick] of buttons) {
+  for (const [label, onClick, first] of buttons) {
     const button = el('button', undefined, label);
     button.type = 'button';
+    if (first) button.dataset.first = '';
     button.addEventListener('click', onClick);
     row.append(button);
   }
@@ -253,23 +285,79 @@ const touch = new TouchControls(
   },
   settings.touchPointer,
 );
+
+// ---------------------------------------------------------------------
+// Controller
+// ---------------------------------------------------------------------
+
+const pad = new PadPlay({
+  canvas,
+  touch,
+  playing: () => phase === 'running',
+  atGate: () => phase === 'gate',
+  engine: () => engine,
+  screen: body,
+  key: (key) => {
+    if (phase === 'gate' && key === 'enter' && !soundAllowed()) askForHand();
+    else screenKey(key);
+  },
+  openMenu: () => openMenu(),
+  closeMenu: () => closeMenu(),
+  toggleFast: () => setFast(!fast),
+  light: (on) => setLights(on),
+  acted: () => (touched ||= phase === 'running'),
+  used: (inUse) => {
+    document.body.classList.toggle('by-pad', inUse);
+    drawHints();
+    if (!inUse) return;
+    // Its buttons do what the deck's do, and the picture has the room. A finger brings the deck back.
+    touch.hide();
+    if (phase === 'running' && !helpSeen(PAD_HELP_KEY)) openPadHelp();
+    // The menu speaks of the keys or the deck until then.
+    else if (phase === 'menu' && menuView === 'menu' && !confirmingExit) openMenu();
+  },
+  strange: () => toast("THIS BROWSER DOES NOT KNOW THAT CONTROLLER'S LAYOUT. ONE FOR XBOX, PLAYSTATION OR SWITCH WORKS.", 9000, true),
+});
+document.body.classList.toggle('by-pad', pad.inUse);
+
+/**
+ * Whether the browser lets this page make a sound yet. It waits for a key or
+ * a click; to Chrome and Edge a controller's button is as good, to others it
+ * is not. A game begun before that sits in the dark, its films waiting for
+ * their sound.
+ */
+function soundAllowed(): boolean {
+  const { userActivation } = navigator;
+  const policy = navigator as Navigator & { getAutoplayPolicy?(what: 'audiocontext'): string };
+  return !!userActivation?.hasBeenActive || policy.getAutoplayPolicy?.('audiocontext') === 'allowed';
+}
+
+/** What opens this page's menu during play, with what the player uses. */
+const menuKey = (): string => (pad.inUse ? pad.name('view') : touch.visible ? 'MENU' : 'F9');
+
+/** At the gate: a controller cannot begin the game in this browser. */
+function askForHand(): void {
+  if (body.querySelector('.hand')) return;
+  body.append(el('p', 'gap amber hand', 'This browser wants a key press or a click before a page may make a sound. After that the controller is enough.'));
+}
+
 // Phones and tablets get the deck from the start, so that the picture is
 // sized for it; elsewhere it appears with the first touch.
-if (fingerFirst()) touch.show();
+if (fingerFirst() && !pad.inUse) touch.show();
 
 /** A phone: held upright, its screen leaves the picture very small. */
 const handheld = (): boolean => fingerFirst() && Math.min(screen.width, screen.height) < 600;
 
-function touchHelpSeen(): boolean {
+function helpSeen(key: string): boolean {
   try {
-    return localStorage.getItem(TOUCH_HELP_KEY) === '1';
+    return localStorage.getItem(key) === '1';
   } catch {
     return true;
   }
 }
 
 touch.onFirstShown = () => {
-  if (phase === 'running' && !touchHelpSeen()) openTouchHelp();
+  if (phase === 'running' && !helpSeen(TOUCH_HELP_KEY)) openTouchHelp();
 };
 
 // ---------------------------------------------------------------------
@@ -409,6 +497,7 @@ function setLights(on: boolean): void {
 
 function suspendEngine(): void {
   // No button may stay down while the game cannot see it come up.
+  pad.releaseAll();
   touch.releaseAll();
   stayAwake(false);
   engine?.pause();
@@ -428,7 +517,7 @@ function begin(): void {
   handle.hidden = false;
   recordLaunch(engine.game);
   // On a phone the browser's own bars take a third of the screen; ask to be rid of them.
-  if (settings.fullscreen) void toggleFullscreen();
+  if (settings.fullscreen) void toggleFullscreen(pad.inUse);
   else if (fingerFirst()) void toggleFullscreen(true);
   canvas.focus({ preventScroll: true });
   startedAt = performance.now();
@@ -444,27 +533,69 @@ function begin(): void {
     playing: () => phase === 'running' && !document.hidden,
     say: (text, bad) => toast(text, 6000, bad),
   });
-  if (!touch.visible) toast('F8 FAST FORWARD   F9 CONSOLE MENU   F11 FULLSCREEN', 4500);
-  else if (!touchHelpSeen()) openTouchHelp();
+  if (settings.cloudSync) void startSending(engine.game);
+  if (pad.inUse) {
+    if (helpSeen(PAD_HELP_KEY)) toast(`${pad.name('view')}: CONSOLE MENU, AND WHAT EACH BUTTON DOES`, 4500);
+    else openPadHelp();
+  } else if (!touch.visible) toast('F8 FAST FORWARD   F9 CONSOLE MENU   F11 FULLSCREEN', 4500);
+  else if (!helpSeen(TOUCH_HELP_KEY)) openTouchHelp();
 }
 
-/** Explains the touch controls. Shown by itself once, and from the menu. */
-function openTouchHelp(): void {
+/** From here on each save goes to the player's cloud. Loaded only for this: most players keep theirs in the browser. */
+async function startSending(game: GameId): Promise<void> {
+  try {
+    const { senderFor } = await import('./cloud');
+    sender = senderFor(game, {
+      // In the menu, its own line says it.
+      say: (text, bad) => phase === 'running' && toast(text, 9000, bad),
+      changed: showCloudLine,
+    });
+  } catch (err) {
+    // The console sends them once it is open.
+    console.warn('[cloud]', err);
+  }
+}
+
+/** The menu's line on how the saves stand with the cloud. */
+const cloudLine = el('p', 'cloud-line');
+function showCloudLine(): void {
+  if (!sender) return;
+  const { text, amber } = sender.standing;
+  cloudLine.textContent = text;
+  cloudLine.classList.toggle('amber', amber);
+  cloudLine.classList.toggle('dim', !amber);
+}
+
+/**
+ * Explains what the game is played with, over the suspended game. Shown by
+ * itself once (`seen` remembers that it was), and from the menu.
+ */
+function openHelp(seen: string, title: string, rows: readonly (readonly [what: string, meaning: string])[], tip: string): void {
   if (phase !== 'running' && phase !== 'menu') return;
   phase = 'menu';
-  menuView = 'touch';
+  menuView = 'help';
   screenKeys = null;
+  confirmingExit = false;
   suspendEngine();
   showTerminal({ centered: true, veil: true, state: 'SUSPENDED' });
   try {
-    localStorage.setItem(TOUCH_HELP_KEY, '1');
+    localStorage.setItem(seen, '1');
   } catch {
     // Then it is explained again next time.
   }
+  const help = el('dl', 'readout controls-help');
+  for (const [what, meaning] of rows) help.append(el('dt', undefined, what), el('dd', undefined, meaning));
+  body.replaceChildren(el('p', 'hot', title), help, el('p', 'dim controls-tip', tip), actions([['[R] Got it', closeMenu]]));
+  setHints([['R', 'RESUME']], 'RESUME');
+}
 
-  const help = el('dl', 'readout touch-help');
+function openPadHelp(): void {
+  openHelp(PAD_HELP_KEY, 'CONTROLLER', padLayout(pad.maker, lights), `When the game asks for a name a keyboard comes up: the D-pad goes to a letter, ${pad.name('a')} types it.`);
+}
+
+function openTouchHelp(): void {
   const pointer = settings.touchPointer;
-  for (const [what, meaning] of [
+  const rows: [what: string, meaning: string][] = [
     ['Tap', pointer === 'trackpad' ? 'Click where the pointer is' : pointer === 'hybrid' ? 'Click where you tap' : 'Click'],
     ['Drag', pointer === 'direct' ? 'Move the pointer, or scroll a list' : 'Move the pointer. Nothing is clicked'],
     ['Hold', 'Keep the button pressed: action menus, dragging items'],
@@ -478,18 +609,9 @@ function openTouchHelp(): void {
     lights ? ['FAST, HILITE', 'Fast forward. Light up what lies on the ground. On until pressed again'] : ['FAST', 'Fast forward, on and off'],
     ['KEYS, MENU', 'Keyboard, up by itself for text. Pause, help, buttons of your own'],
     ['ESC, ENTER', 'Skip or close. Say yes, done'],
-  ] as const) {
-    help.append(el('dt', undefined, what), el('dd', undefined, meaning));
-  }
-
-  body.replaceChildren(
-    el('p', 'hot', 'TOUCH CONTROLS'),
-    help,
-    // The first thing a newcomer taps is a label, and nothing happens.
-    el('p', 'dim touch-tip', 'In the games, tap the small round buttons, not the words beside them.'),
-    actions([['[R] Got it', closeMenu]]),
-  );
-  setHints([['R', 'RESUME']]);
+  ];
+  // The first thing a newcomer taps is a label, and nothing happens.
+  openHelp(TOUCH_HELP_KEY, 'TOUCH CONTROLS', rows, 'In the games, tap the small round buttons, not the words beside them.');
 }
 
 /** The ways the touch pointer can work, in the order the menu steps through them, with what the menu calls each. */
@@ -575,7 +697,7 @@ function openButtonSlot(slot: number): void {
     el('p', 'big', `Button ${slot + 1}`),
     el('p', 'gap', code ? `It presses ${keyName(code)}: ${buttonLabel(code)}. Choose another key.` : 'Choose the key it presses.'),
     commands,
-    el('p', 'dim touch-tip', "SNEAK goes on and off; the other skills aim at what you tap next. HAND: the other hand. REST: the Pip-Boy's clock. CENTER: back to you."),
+    el('p', 'dim controls-tip', "SNEAK goes on and off; the other skills aim at what you tap next. HAND: the other hand. REST: the Pip-Boy's clock. CENTER: back to you."),
     actions([
       ['[KEYS] Other key', () => pickButtonKey(slot)],
       ...(code ? ([['[DEL] None', () => choose('')]] as [string, () => void][]) : []),
@@ -624,20 +746,19 @@ function pickButtonKey(slot: number): void {
 }
 
 /** A key of a real keyboard on a button's screen: that key, if the console's keyboard has it. */
-function buttonKeyPressed(event: KeyboardEvent): void {
-  const key = event.key.toLowerCase();
+function buttonKeyPressed(key: string, code: string): void {
   if (key === 'escape') {
     if (touch.keyboard.picking) openButtonSlot(buttonSlot);
     else openButtons();
   } else if (key === 'delete') {
     setOwnButton(buttonSlot, '');
     openButtons();
-  } else if (keyByCode(event.code)) {
+  } else if (keyByCode(code)) {
     stopPicking();
-    setOwnButton(buttonSlot, event.code);
+    setOwnButton(buttonSlot, code);
     openButtons();
   } else if (!['shift', 'control', 'alt', 'meta'].includes(key)) {
-    toast(`THE CONSOLE'S KEYBOARD HAS NO ${event.code.toUpperCase()} KEY`, 2600, true);
+    toast(`THE CONSOLE'S KEYBOARD HAS NO ${code.toUpperCase()} KEY`, 2600, true);
   }
 }
 
@@ -658,13 +779,16 @@ function openMenu(confirmExit = false): void {
       el('p', 'gap', 'Progress since your last save will be lost.'),
       actions([
         ['[Y] Exit to console', leave],
-        ['[N] Stay', () => openMenu()],
+        ['[N] Stay', () => openMenu(), 'first'],
       ]),
     );
-    setHints([
-      ['Y', 'EXIT'],
-      ['N', 'STAY'],
-    ]);
+    setHints(
+      [
+        ['Y', 'EXIT'],
+        ['N', 'STAY'],
+      ],
+      'STAY',
+    );
     return;
   }
 
@@ -685,6 +809,7 @@ function openMenu(confirmExit = false): void {
 
   const game = engine?.game;
   const switchable = game && missingAddons ? addonsToSwitchOn(missingAddons.addons, game) : [];
+  showCloudLine();
   body.replaceChildren(
     glyph(suspendedIcon),
     el('p', 'big', 'Simulation suspended'),
@@ -696,7 +821,9 @@ function openMenu(confirmExit = false): void {
     actions([
       [`[V] Picture: ${game ? PICTURE_NAMES[pictureWanted ?? pictureOf(settings, game)] : '-'}${pictureWanted ? ' (SOON)' : ''}`, openPictures],
       ['[D] Report a problem', () => void openReport()],
+      ...(pad.present ? ([['[C] Controller', openPadHelp]] as [string, () => void][]) : []),
     ]),
+    ...(sender ? [cloudLine] : []),
     // The save last loaded was made with add-ons that are not on.
     ...(missingAddons
       ? [
@@ -720,13 +847,18 @@ function openMenu(confirmExit = false): void {
             ['[B] Buttons', openButtons],
           ]),
         ]
-      : [keys]),
+      : pad.inUse
+        ? []
+        : [keys]),
   );
-  setHints([
-    ['R', 'RESUME'],
-    ['F', 'FULLSCREEN'],
-    ['X', 'EXIT'],
-  ]);
+  setHints(
+    [
+      ['R', 'RESUME'],
+      ['F', 'FULLSCREEN'],
+      ['X', 'EXIT'],
+    ],
+    'RESUME',
+  );
 }
 
 function closeMenu(): void {
@@ -962,11 +1094,14 @@ function showFault(wasRunning = terminal.classList.contains('veil')): void {
     ]),
     detail,
   );
-  setHints([
-    ['R', 'RESTART'],
-    ['C', 'CONSOLE'],
-    ['D', 'REPORT'],
-  ]);
+  setHints(
+    [
+      ['R', 'RESTART'],
+      ['C', 'CONSOLE'],
+      ['D', 'REPORT'],
+    ],
+    'CONSOLE',
+  );
 }
 
 // ---------------------------------------------------------------------
@@ -975,8 +1110,9 @@ function showFault(wasRunning = terminal.classList.contains('veil')): void {
 
 /**
  * Everything the page knows that could help find what went wrong, written
- * up as a report to file on GitHub. Nothing is sent: the player opens the
- * issue, copies the report or saves it, and sees all of it first.
+ * up as a report to file on GitHub, under what the player says went wrong.
+ * Nothing is sent: the player opens the issue, copies the report or saves
+ * it, and sees all of it first.
  */
 async function openReport(): Promise<void> {
   const overFault = phase === 'fatal';
@@ -991,7 +1127,7 @@ async function openReport(): Promise<void> {
   screenKeys = { b: back };
   body.replaceChildren(el('p', 'big', 'Problem report'), el('p', 'gap dim', 'GATHERING READINGS...'));
   setHints([['B', 'BACK']]);
-  const report = await playerReport({
+  const known = await playerReport({
     game: engine?.game ?? (isGameId(requested) ? requested : null),
     engine,
     settings,
@@ -1000,6 +1136,7 @@ async function openReport(): Promise<void> {
     fast,
     lights: lightsOn,
     touch: touch.visible,
+    pad: pad.inUse ? pad.maker : null,
     loadSlot,
     audio: audioBridgeStats(),
     engineLog,
@@ -1009,14 +1146,20 @@ async function openReport(): Promise<void> {
   // Gone on to something else while it was being gathered.
   if (screenKeys?.b !== back) return;
 
+  const what = el('input');
+  Object.assign(what, { type: 'text', maxLength: WHAT_LIMIT, placeholder: 'IN A FEW WORDS', autocomplete: 'off', autocapitalize: 'off', spellcheck: false });
+  const field = el('label', 'field report-what');
+  field.append(el('span', undefined, '[W] What went wrong'), what);
+  const report = (): Report => ({ ...known, what: what.value });
+
   const readout = el('div', 'report');
-  for (const section of report.sections) {
+  for (const section of known.sections) {
     readout.append(el('p', 'hot', section.title.toUpperCase()));
     const rows = el('dl', 'readout');
     for (const [name, value] of section.rows) rows.append(el('dt', undefined, name), el('dd', undefined, value));
     readout.append(rows);
   }
-  for (const block of report.blocks) {
+  for (const block of known.blocks) {
     if (!block.lines.length) continue;
     readout.append(el('p', 'hot', `${block.title.toUpperCase()} (LAST ${Math.min(12, block.lines.length)} OF ${block.lines.length} LINES)`));
     readout.append(el('pre', 'dim', block.lines.slice(-12).join('\n')));
@@ -1029,7 +1172,7 @@ async function openReport(): Promise<void> {
 
   const copy = async (quiet = false): Promise<boolean> => {
     try {
-      await navigator.clipboard.writeText(reportText(report));
+      await navigator.clipboard.writeText(reportText(report()));
       if (!quiet) say('COPIED. PASTE IT INTO AN ISSUE, AN EMAIL OR A FORUM POST.');
       return true;
     } catch {
@@ -1037,8 +1180,18 @@ async function openReport(): Promise<void> {
       return false;
     }
   };
+  /** Asked for the words on the way to GitHub, which ENTER then goes on to. */
+  let asked = false;
   const open = async () => {
-    const { url, cut } = issueUrl(report);
+    if (known.kind === 'problem' && !what.value.trim() && !asked) {
+      // Its title would say nothing. Asked once: opened again, it goes as it is.
+      asked = true;
+      say('FIRST SAY WHAT WENT WRONG, IN A FEW WORDS: THEY BECOME ITS TITLE. ENTER THEN OPENS IT ON GITHUB.');
+      what.focus();
+      return;
+    }
+    asked = false;
+    const { url, cut } = issueUrl(report());
     const copied = cut ? await copy(true) : false;
     // Asked for without "noopener", which would leave no way to tell a tab opened from one kept from opening.
     const opened = window.open(url, '_blank');
@@ -1050,14 +1203,23 @@ async function openReport(): Promise<void> {
           ? copied
             ? 'THE LOGS WERE SHORTENED TO FIT THE LINK. THE WHOLE REPORT IS COPIED: PASTE IT IN IF YOU CAN.'
             : 'THE LOGS WERE SHORTENED TO FIT THE LINK. SAVE THE REPORT AND ATTACH IT FOR THE REST.'
-          : 'OPENED ON GITHUB IN A NEW TAB. LOOK IT OVER, SAY WHAT HAPPENED, AND SUBMIT IT THERE.',
+          : `OPENED ON GITHUB IN A NEW TAB. ${what.value.trim() ? 'LOOK IT OVER' : 'SAY WHAT HAPPENED'}, AND SUBMIT IT THERE.`,
       !opened,
     );
   };
+  // What is typed here is text: neither this screen's keys nor the engine, which listens further out, see it.
+  for (const type of ['keydown', 'keypress', 'keyup'] as const) what.addEventListener(type, (event) => event.stopPropagation());
+  what.addEventListener('keydown', (event) => {
+    // While a word is being put together (Japanese, Chinese), ENTER and ESC are about that word.
+    if (event.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) return;
+    event.preventDefault();
+    what.blur();
+    if (event.key === 'Enter' && asked) void open();
+  });
   const save = () => {
     const link = document.createElement('a');
-    link.href = URL.createObjectURL(new Blob([reportText(report)], { type: 'text/markdown' }));
-    link.download = reportFileName(report);
+    link.href = URL.createObjectURL(new Blob([reportText(report())], { type: 'text/markdown' }));
+    link.download = reportFileName(known);
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
     say(`SAVED AS ${link.download.toUpperCase()}.`);
@@ -1066,6 +1228,7 @@ async function openReport(): Promise<void> {
   body.replaceChildren(
     el('p', 'big', 'Problem report'),
     el('p', 'gap report-intro', 'Nothing leaves this page unless you send it. Open it as a new issue on GitHub to look it over and post it, or copy or save it to send another way.'),
+    field,
     readout,
     actions([
       ['[O] Open on GitHub', () => void open()],
@@ -1075,8 +1238,9 @@ async function openReport(): Promise<void> {
     ]),
     status,
   );
-  screenKeys = { o: () => void open(), c: () => void copy(), s: save, b: back };
+  screenKeys = { w: () => what.focus(), o: () => void open(), c: () => void copy(), s: save, b: back };
   setHints([
+    ['W', 'WHAT WENT WRONG'],
     ['O', 'GITHUB'],
     ['C', 'COPY'],
     ['S', 'SAVE'],
@@ -1117,6 +1281,7 @@ function sendEscape(type: string): void {
  */
 function onKey(event: KeyboardEvent): void {
   if (!event.isTrusted) return; // our own synthetic Escape
+  if (isTyping(event)) return; // the field sees to its own
   const down = event.type === 'keydown';
 
   if (phase === 'running') {
@@ -1144,18 +1309,21 @@ function onKey(event: KeyboardEvent): void {
   event.stopImmediatePropagation();
   if (!down || event.repeat) return;
   const key = event.key.toLowerCase();
+  if (phase === 'menu' || (phase === 'gate' && !['shift', 'control', 'alt', 'meta'].includes(key))) event.preventDefault();
+  screenKey(key, event.code);
+}
 
+/** A key, or a controller's button that stands for one, on what the console shows while the game is not running. */
+function screenKey(key: string, code = ''): void {
   if (phase === 'boot') {
     if (screenKeys?.[key]) screenKeys[key]();
     else if (key === 'escape') leave();
   } else if (phase === 'gate') {
     if (['shift', 'control', 'alt', 'meta'].includes(key)) return;
-    event.preventDefault();
     if (key === 'escape') leave();
     else begin();
   } else if (phase === 'menu') {
-    event.preventDefault();
-    if (menuView === 'button') buttonKeyPressed(event);
+    if (menuView === 'button') buttonKeyPressed(key, code);
     else if (menuView === 'picture' || menuView === 'report' || menuView === 'buttons') {
       // Their own keys; ESC goes back to the menu, not into the game.
       if (screenKeys?.[key]) screenKeys[key]();
@@ -1164,7 +1332,7 @@ function onKey(event: KeyboardEvent): void {
       if (key === 'y') leave();
       else if (key === 'n' || key === 'escape') openMenu();
     } else if (key === 'r' || key === 'escape' || key === 'f9' || key === 'enter') closeMenu();
-    else if (menuView === 'touch') return;
+    else if (menuView === 'help') return;
     else if (key === 'f' || key === 'f11') void toggleFullscreen().then(() => openMenu());
     else if (key === 'x') openMenu(true);
     else if (key === 't' && touch.visible) openTouchHelp();
@@ -1172,6 +1340,7 @@ function onKey(event: KeyboardEvent): void {
     else if (key === 'b' && touch.visible) openButtons();
     else if (key === 'v') openPictures();
     else if (key === 'd') void openReport();
+    else if (key === 'c' && pad.present) openPadHelp();
     else if (key === 'a' && missingAddons) restartWithAddons();
   } else if (phase === 'fatal') {
     // The report over the fault screen has keys of its own.
@@ -1235,7 +1404,7 @@ async function checkLoaded(slot: number): Promise<void> {
   const names = addonList(missing).toUpperCase();
   toast(
     addonsToSwitchOn(missing, game).length
-      ? `SAVE ${slotName(slot)} WAS MADE WITH ${names} ON. ${touch.visible ? 'MENU' : 'F9'} TO START IT AGAIN WITH ${missing.length > 1 ? 'THEM' : 'IT'}.`
+      ? `SAVE ${slotName(slot)} WAS MADE WITH ${names} ON. ${menuKey()} TO START IT AGAIN WITH ${missing.length > 1 ? 'THEM' : 'IT'}.`
       : `SAVE ${slotName(slot)} WAS MADE WITH ${names}, NO LONGER LOADED IN THIS BROWSER.`,
     9000,
     true,
@@ -1258,7 +1427,7 @@ function askAboutAddons(game: GameId, slot: number, missing: SaveAddon[]): Promi
       showTerminal({ state: 'BOOT' });
       logList.replaceChildren();
       body.replaceChildren(logList);
-      setHints([['ESC', 'ABORT']]);
+      setHints([['ESC', 'ABORT']], 'ABORT');
       resolve(true);
     };
     showTerminal({ centered: true, state: 'CHECK' });
@@ -1297,15 +1466,14 @@ async function main(): Promise<void> {
   }
   const game = requested;
   const def = gameDef(game);
-  // Lighting up what lies on the ground comes with the engine's additions, where a game has them.
-  lights = wantsEngineData(game, settings.improvements);
+  lights = wantsLights(game, settings.improvements);
   touch.offer('lights', lights);
   touch.setOwnButtons(ownButtons(settings.touchButtons[game]));
   document.title = `${def.title} - Overseer Console`;
   barTitle.textContent = def.mod ? `OVERSEER CONSOLE // ${def.label} // ${def.short}` : `OVERSEER CONSOLE // ${def.label}`;
   showTerminal({ state: 'BOOT' });
   body.replaceChildren(logList);
-  setHints([['ESC', 'ABORT']]);
+  setHints([['ESC', 'ABORT']], 'ABORT');
 
   logLine(`${def.label}: ${def.title.toUpperCase()}${def.year ? ` (${def.year})` : ''}`);
   if (!(await claimGame(game))) {
@@ -1344,6 +1512,7 @@ async function main(): Promise<void> {
           if (autosaver?.saved(slots)) toast(`AUTOSAVED IN SLOT ${String(slots[0]).padStart(2, '0')}`);
           else if (slots.includes(QUICK_SAVE_SLOT) && now - quickMadeAt < QUICK_PAIRING_MS) toast(`QUICK SAVED IN SLOT ${QUICK_SLOT_NAME}`);
           else if (files > 1) toast('SAVED TO BROWSER STORAGE');
+          sender?.saved(slots);
         },
         quick: (kind, outcome) => {
           if (kind === 'save') {
@@ -1356,7 +1525,7 @@ async function main(): Promise<void> {
               toast(`QUICK SAVE FAILED. NOTHING WAS WRITTEN TO SLOT ${QUICK_SLOT_NAME}.`, 8000, true);
             }
           } else if (outcome === 'empty') {
-            toast(`NO QUICK SAVE IN SLOT ${QUICK_SLOT_NAME} YET. ${touch.visible ? 'QSAVE' : 'F6'} MAKES ONE.`, 5000);
+            toast(`NO QUICK SAVE IN SLOT ${QUICK_SLOT_NAME} YET. ${pad.inUse ? `${pad.name('view')} + ${pad.name('rb')}` : touch.visible ? 'QSAVE' : 'F6'} MAKES ONE.`, 5000);
           } else if (outcome === 'failed') {
             toast(`THE QUICK SAVE IN SLOT ${QUICK_SLOT_NAME} COULD NOT BE LOADED.`, 8000, true);
           } else {
@@ -1393,7 +1562,7 @@ async function main(): Promise<void> {
   fit();
   showTerminal({ centered: true, state: 'READY' });
   const prompt = el('p', 'gap');
-  prompt.append(fingerFirst() ? 'TAP TO BEGIN' : 'PRESS ANY KEY OR CLICK TO BEGIN', el('span', 'cursor'));
+  prompt.append(gateText, el('span', 'cursor'));
   body.replaceChildren(
     el('p', 'big', `${def.label} ready`),
     el('p', 'dim', `${def.title} - ${def.engine.name}`),
@@ -1401,7 +1570,7 @@ async function main(): Promise<void> {
     prompt,
   );
   if (fingerFirst()) {
-    setHints([['TAP', 'BEGIN']]);
+    setHints([['TAP', 'BEGIN']], 'BACK TO CONSOLE');
     if (handheld()) {
       // The style sheet shows it only while the phone is held upright.
       const turn = el('div', 'turn-hint dim');
@@ -1410,12 +1579,15 @@ async function main(): Promise<void> {
     }
     body.append(actions([['Back to console', leave]]));
   } else {
-    setHints([
-      ['ANY KEY', 'BEGIN'],
-      ['ESC', 'BACK TO CONSOLE'],
-      ['F8', 'FAST FORWARD IN GAME'],
-      ['F9', 'CONSOLE MENU IN GAME'],
-    ]);
+    setHints(
+      [
+        ['ANY KEY', 'BEGIN'],
+        ['ESC', 'BACK TO CONSOLE'],
+        ['F8', 'FAST FORWARD IN GAME'],
+        ['F9', 'CONSOLE MENU IN GAME'],
+      ],
+      'BACK TO CONSOLE',
+    );
   }
   terminal.addEventListener('pointerup', (event) => {
     // A button on the gate does its own thing.

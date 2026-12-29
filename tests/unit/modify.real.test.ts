@@ -6,7 +6,9 @@
  *   FO1_DIR=... FO2_DIR=... ETTU=<the Fallout1in2 folder> npx vitest run tests/unit/modify.real.test.ts
  *
  * Fallout Et Tu needs its package unpacked (ETTU a folder, not the zip) and
- * Fallout 2 beside it, whose archives it runs on.
+ * Fallout 2 beside it, whose archives it runs on. RPU_TRANSLATIONS, the folder
+ * the Restoration Project's translations were unpacked in, has Fallout 2 read
+ * as a copy in each of those languages, without its English words.
  */
 import { existsSync, openAsBlob, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -46,6 +48,41 @@ const games: [GameId, string | undefined, () => Promise<GameData>][] = [
   ['fo2', FO2, () => folderGameData('fo2', FO2!, ['patch000.dat', 'f2_res.dat', 'critter.dat', 'master.dat'])],
   ['ettu', ETTU && FO2, ettuData],
 ];
+
+const TRANSLATIONS = FO2 && process.env.RPU_TRANSLATIONS && existsSync(process.env.RPU_TRANSLATIONS) ? process.env.RPU_TRANSLATIONS : undefined;
+
+/** In each language: the first perk, a skill, an item, a kind of creature killed. */
+const TRANSLATED: Record<string, [string, string, string, string]> = {
+  czech: ['Všímavý', 'Plížení', 'Stimpak', 'Muži'],
+  french: ['Intuition', 'Esquive', 'Stimpak', 'Homme(s)'],
+  german: ['Bewusstsein', 'Schleichen', 'Stimpak', 'Männer'],
+  hungarian: ['Megfigyelés', 'Lopózás', 'Stimpakk', 'Férfiak'],
+  italian: ['Consapevolezza', 'Movimento Furtivo', 'Stimpak', 'Uomini -'],
+  polish: ['Orientacja', 'Skradanie się', 'Stimpak', 'Mężczyźni'],
+  portuguese: ['Consciencia', 'Furtividade', 'Stimpak', 'Homens'],
+  russian: ['Наблюдательность', 'Скрытность', 'Стимулятор', 'Мужчины'],
+  spanish: ['Consciencia', 'Sigilo', 'Estimulante', 'Hombres'],
+};
+
+describe.skipIf(!TRANSLATIONS)('the save editor with Fallout 2 in another language', () => {
+  for (const [language, [perk, skill, item, kill]] of Object.entries(TRANSLATED)) {
+    it(`reads everything in ${language}, from a copy with nothing in English`, async () => {
+      const whole = await layeredGameData(
+        'fo2',
+        FO2!,
+        [join(TRANSLATIONS!, `rpu_${language}.dat`), ...['patch000.dat', 'critter.dat', 'master.dat'].map((name) => join(FO2!, name))].map((archive) => ({ archive })),
+        language,
+      );
+      const data: GameData = { ...whole, read: async (path) => (path.startsWith('text/english/') ? null : whole.read(path)) };
+      const [rules, catalog, world] = await Promise.all([readRules(data), readCatalog(data), readWorld(data)]);
+      expect([rules.perks[0]!.name, rules.skills[8]!.name, catalog.items.get(40)!.name, world.kills[0]!.name]).toEqual([perk, skill, item, kill]);
+      expect(rules.perks.filter(choosable).every((each) => each.name && each.description)).toBe(true);
+      expect([...catalog.items.values()].filter((each) => each.offered).length).toBeGreaterThan(150);
+      expect(world.quests.length).toBeGreaterThan(25);
+      expect(world.areas.length).toBeGreaterThanOrEqual(10);
+    }, 60_000);
+  }
+});
 
 /** Every map a game has: Fallout and Fallout 2 in their MASTER.DAT, Fallout Et Tu loose in its mods. */
 async function mapsOf(game: GameId): Promise<[string, Uint8Array][]> {

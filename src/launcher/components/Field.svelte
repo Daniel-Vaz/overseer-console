@@ -4,6 +4,7 @@
     label,
     value = $bindable(''),
     placeholder = '',
+    maxlength,
     disabled = false,
     input = $bindable(),
     onenter,
@@ -12,6 +13,7 @@
     label: string;
     value?: string;
     placeholder?: string;
+    maxlength?: number;
     disabled?: boolean;
     /** The field itself, for the menu entry that puts the cursor in it. */
     input?: HTMLInputElement;
@@ -22,7 +24,8 @@
   } = $props();
 
   function onKeydown(event: KeyboardEvent): void {
-    if (event.key !== 'Enter' && event.key !== 'Escape') return;
+    // While a word is being put together (Japanese, Chinese), ENTER and ESC are about that word.
+    if (event.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) return;
     // Both hand the keyboard back to the menu; ESC must not also leave the screen.
     event.preventDefault();
     input?.blur();
@@ -37,6 +40,7 @@
     bind:value
     bind:this={input}
     {placeholder}
+    {maxlength}
     {disabled}
     spellcheck="false"
     autocomplete="off"

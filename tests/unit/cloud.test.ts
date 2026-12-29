@@ -11,14 +11,26 @@ import { CloudError } from '../../src/lib/cloud/errors';
 import { cloudGameFiles, cloudModFiles, listCloudMods } from '../../src/lib/cloud/games';
 import type { Cloud } from '../../src/lib/cloud/provider';
 import { planPut, runPut, type PutProgress } from '../../src/lib/cloud/put';
-import { compareSaves, eraseCloudSave, fetchSave, isSynced, listCloudSaves, sendSave, surveySaves, type SlotStanding } from '../../src/lib/cloud/saves';
+import {
+  compareSaves,
+  eraseCloudSave,
+  fetchSave,
+  isSynced,
+  keepSave,
+  listCloudSaves,
+  readCloudSave,
+  sendSave,
+  surveySaves,
+  type SlotStanding,
+} from '../../src/lib/cloud/saves';
+import { newerThere, pushSave, sendRest, syncGames, type SyncHooks } from '../../src/lib/cloud/sync';
 import { fromDropboxTime, toDropboxTime } from '../../src/lib/dropbox/api';
 import { linkWithCode, prepareAuthorization } from '../../src/lib/dropbox/auth';
 import { saveConfig as saveDropboxConfig } from '../../src/lib/dropbox/link';
 import { pollCode, requestCode } from '../../src/lib/drive/auth';
 import { saveConfig as saveDriveConfig } from '../../src/lib/drive/link';
 import { forgetTree } from '../../src/lib/drive/tree';
-import { HEADER_SIZE } from '../../src/lib/savefile';
+import { HEADER_SIZE, parseSaveHeader } from '../../src/lib/savefile';
 import { deleteSave, exportSaves, listSaves, packSlot, readSaveArchive } from '../../src/lib/saves';
 import { commitWithHistory, deleteVersions, listVersions } from '../../src/lib/storage/history';
 import { ImportError, openArchives, planImport, type SourceFile } from '../../src/lib/storage/importer';
@@ -342,7 +354,7 @@ describe.each(CLOUDS_TESTED)('saves in $name', (cloud) => {
 
     // Never synced: nothing to do, and nothing asked of the cloud.
     const calls = cloud.calls().length;
-    expect(await eraseCloudSave('fo2', 9)).toBe('kept');
+    expect(await eraseCloudSave('fo2', 9)).toBe('unknown');
     expect(cloud.calls()).toHaveLength(calls);
   });
 
@@ -352,6 +364,259 @@ describe.each(CLOUDS_TESTED)('saves in $name', (cloud) => {
     await sendSave('fo1', (await surveySaves('fo1'))[0]!);
     expect(cloud.paths()).toEqual(['/Vault 13/Backups/Fallout/SLOT01.zip']);
     await clearOverlay('fo1');
+  });
+});
+
+describe.each(CLOUDS_TESTED)('saves kept in sync with $name', (cloud) => {
+  const zipOf = (slot: number) => `/Saves/Fallout 2/SLOT${String(slot).padStart(2, '0')}.zip`;
+  const T3 = T2 + 3_600_000;
+
+  /** Another device's save, sent by its console. */
+  function fromElsewhere(slot: number, description: string, at: number): void {
+    const dir = `SAVEGAME/SLOT${String(slot).padStart(2, '0')}`;
+    const info = { version: 1, game: 'fo2', times: { [`${slot}/save.dat`]: at } };
+    cloud.put(zipOf(slot), zipSync({ [`${dir}/SAVE.DAT`]: saveDat(description), 'overseer.json': strToU8(JSON.stringify(info)) }), at);
+  }
+
+  /** What the cloud's zip of a slot is a save of. */
+  function inCloud(slot: number): string | undefined {
+    const stored = cloud.stored(zipOf(slot));
+    return stored && parseSaveHeader(Object.entries(unzipSync(stored.data)).find(([name]) => name.endsWith('SAVE.DAT'))![1])!.description;
+  }
+
+  const here = async () => Object.fromEntries((await listSaves('fo2')).map((item) => [item.slot, item.description]));
+  const sync = async (hooks: SyncHooks = {}) => (await syncGames(['fo2'], hooks)).get('fo2')!;
+
+  beforeEach(async () => {
+    cloud.reset();
+    await cloud.link();
+    for (const game of ['fo1', 'fo2']) {
+      await clearOverlay(game);
+      await deleteVersions(game);
+    }
+    localStorage.removeItem(cloud.syncedKey);
+    forgetTree();
+  });
+
+  it('sends what is new here and fetches what is new there, the latest first, and then has nothing to do', async () => {
+    await commitWithHistory('fo2', save(1, 'mine', T1));
+    await commitWithHistory('fo2', save(2, 'mine too', T3));
+    await commitWithHistory('fo1', save(1, 'water chip', T1));
+    fromElsewhere(4, 'theirs', T2);
+
+    const moved: string[] = [];
+    const arrived: number[] = [];
+    const results = await syncGames(['fo1', 'fo2'], {
+      moving: (move, game, slot, nth, of) => moved.push(`${nth}/${of} ${move} ${game} ${slot}`),
+      arrived: (_, slot) => arrived.push(slot),
+    });
+    expect(moved.slice(0, 2)).toEqual(['1/4 send fo2 2', '2/4 fetch fo2 4']);
+    expect(arrived).toEqual([4]);
+    expect(results.get('fo2')).toEqual({ sent: [2, 1], fetched: [4], asks: [], problems: [], complete: true });
+    expect(results.get('fo1')).toMatchObject({ sent: [1], fetched: [] });
+    expect(await here()).toEqual({ 1: 'mine', 2: 'mine too', 4: 'theirs' });
+    expect([inCloud(1), inCloud(2)]).toEqual(['mine', 'mine too']);
+    expect(cloud.paths()).toContain('/Saves/Fallout/SLOT01.zip');
+
+    // Nothing changed: one look at the cloud for both games, and that is all.
+    const calls = cloud.calls().length;
+    expect(await sync()).toEqual({ sent: [], fetched: [], asks: [], problems: [], complete: true });
+    expect(cloud.calls().slice(calls)).toHaveLength(1);
+  });
+
+  it('carries a slot back and forth between two devices', async () => {
+    await commitWithHistory('fo2', save(3, 'here first', T1));
+    await sync();
+    fromElsewhere(3, 'then there', T2);
+    expect(await sync()).toMatchObject({ sent: [], fetched: [3] });
+    expect(await here()).toEqual({ 3: 'then there' });
+    // What it replaced is one roll back away.
+    expect((await listVersions('fo2', 3))[0]).toMatchObject({ cause: cloud.cloud.cause, header: { description: 'here first' } });
+    await commitWithHistory('fo2', save(3, 'and here again', T3));
+    expect(await sync()).toMatchObject({ sent: [3], fetched: [] });
+    expect(inCloud(3)).toBe('and here again');
+  });
+
+  it('a slot saved on both devices is left to the player, and neither choice loses a save', async () => {
+    for (const slot of [3, 5]) await commitWithHistory('fo2', save(slot, 'shared', T1));
+    await sync();
+    for (const slot of [3, 5]) {
+      await commitWithHistory('fo2', save(slot, 'mine', T3 + slot * 60_000));
+      fromElsewhere(slot, 'theirs', T2);
+    }
+    const { sent, fetched, asks, complete } = await sync();
+    expect({ sent, fetched, complete }).toEqual({ sent: [], fetched: [], complete: false });
+    // In the order of their slots, whichever was saved last.
+    expect(asks.map((item) => item.slot)).toEqual([3, 5]);
+    expect(await here()).toEqual({ 3: 'mine', 5: 'mine' });
+    expect([inCloud(3), inCloud(5)]).toEqual(['theirs', 'theirs']);
+    // It can be looked at before it is chosen.
+    expect(parseSaveHeader((await readCloudSave(asks[0]!))!)).toMatchObject({ description: 'theirs' });
+    expect(await here()).toEqual({ 3: 'mine', 5: 'mine' });
+
+    await keepSave('fo2', asks[0]!);
+    await fetchSave('fo2', asks[1]!);
+    expect(await here()).toEqual({ 3: 'mine', 5: 'theirs' });
+    expect([inCloud(3), inCloud(5)]).toEqual(['mine', 'theirs']);
+    expect((await listVersions('fo2', 3)).map((version) => [version.header.description, version.cause])).toEqual([
+      ['theirs', 'passed'],
+      ['shared', 'save'],
+    ]);
+    expect((await listVersions('fo2', 5)).map((version) => [version.header.description, version.cause])).toEqual([
+      ['mine', cloud.cloud.cause],
+      ['shared', 'save'],
+    ]);
+    expect(await sync()).toMatchObject({ sent: [], fetched: [], asks: [] });
+  });
+
+  it('asks as well where the two never held the same, and can replace what is no save', async () => {
+    await commitWithHistory('fo2', save(3, 'mine', T1));
+    await commitWithHistory('fo2', save(4, 'mine', T1));
+    fromElsewhere(3, 'theirs', T2);
+    cloud.put(zipOf(4), 'not a zip at all', T2);
+    const { asks } = await sync();
+    expect(asks.map((item) => item.slot)).toEqual([3, 4]);
+    expect(await readCloudSave(asks[1]!)).toBeNull();
+    await keepSave('fo2', asks[1]!);
+    expect(inCloud(4)).toBe('mine');
+    expect(await listVersions('fo2', 4)).toEqual([]);
+  });
+
+  it('knows a save that arrived in the cloud for its own, though the page was closed before it heard', async () => {
+    await commitWithHistory('fo2', save(3, 'first', T1));
+    await sync();
+    await commitWithHistory('fo2', save(3, 'second', T2));
+    // The answer never comes: the page is gone by then.
+    const line = globalThis.fetch;
+    vi.stubGlobal('fetch', async (...args: Parameters<typeof fetch>) => {
+      const answer = await line(...args);
+      return /upload/.test(String(args[0])) ? new Promise<never>(() => undefined) : answer;
+    });
+    void pushSave('fo2', 3);
+    await vi.waitFor(() => expect(inCloud(3)).toBe('second'));
+    vi.stubGlobal('fetch', line);
+    forgetTree();
+
+    // Saved once more before anybody looked: the two still tell one story.
+    await commitWithHistory('fo2', save(3, 'third', T3));
+    expect(await sync()).toMatchObject({ sent: [3], asks: [] });
+    expect(inCloud(3)).toBe('third');
+  });
+
+  it('does not bring back what was erased here, and erases it there once the cloud can be reached', async () => {
+    await commitWithHistory('fo2', save(3, 'done with', T1));
+    await commitWithHistory('fo2', save(5, 'done with', T1));
+    await sync();
+    for (const slot of [3, 5]) await deleteSave('fo2', slot);
+    const line = globalThis.fetch;
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('offline')));
+    const erasing = Promise.allSettled([eraseCloudSave('fo2', 3), eraseCloudSave('fo2', 5)]);
+    await vi.runAllTimersAsync();
+    expect((await erasing).map((outcome) => outcome.status)).toEqual(['rejected', 'rejected']);
+    vi.useRealTimers();
+    vi.stubGlobal('fetch', line);
+    // Meanwhile the other device saved in one of them.
+    fromElsewhere(5, 'played on', T2);
+
+    expect(await sync()).toMatchObject({ sent: [], fetched: [5] });
+    expect(await here()).toEqual({ 5: 'played on' });
+    expect(inCloud(3)).toBeUndefined();
+    expect(await sync()).toMatchObject({ sent: [], fetched: [] });
+  });
+
+  it('keeps a save that was erased in the cloud, and sends it again only once it is saved again', async () => {
+    await commitWithHistory('fo2', save(3, 'kept here', T1));
+    await sync();
+    await cloud.cloud.remove(zipOf(3), cloud.stored(zipOf(3))!.rev);
+    expect(await sync()).toMatchObject({ sent: [], complete: false });
+    expect(await here()).toEqual({ 3: 'kept here' });
+    expect(inCloud(3)).toBeUndefined();
+    await commitWithHistory('fo2', save(3, 'saved again', T2));
+    expect(await sync()).toMatchObject({ sent: [3], complete: true });
+  });
+
+  it('brings back the saves a browser has lost', async () => {
+    for (const slot of [1, 2]) await commitWithHistory('fo2', save(slot, `slot ${slot}`, T1));
+    await sync();
+    // Cleared to make room, while what was noted about them is still there.
+    await clearOverlay('fo2');
+    await deleteVersions('fo2');
+    expect(await sync()).toMatchObject({ sent: [], fetched: [1, 2] });
+    expect(await here()).toEqual({ 1: 'slot 1', 2: 'slot 2' });
+  });
+
+  it('goes on past a zip that is no save, and leaves a game that is running alone', async () => {
+    fromElsewhere(1, 'fine', T1);
+    cloud.put(zipOf(2), 'not a zip at all', T3);
+    expect(await sync({ running: () => Promise.resolve(true) })).toMatchObject({ fetched: [] });
+    const { fetched, problems } = await sync();
+    expect(fetched).toEqual([1]);
+    expect(problems).toEqual([expect.stringMatching(/^SLOT02\.zip in .* could not be used\./)]);
+  });
+
+  it('a game that is running sends each save, unless another device was there first', async () => {
+    await commitWithHistory('fo2', save(7, 'quick save', T1));
+    expect(await pushSave('fo2', 7)).toBe(true);
+    await commitWithHistory('fo2', save(7, 'quicker', T2));
+    expect(await pushSave('fo2', 7)).toBe(true);
+    expect(inCloud(7)).toBe('quicker');
+
+    fromElsewhere(7, 'theirs', T3);
+    fromElsewhere(8, 'an autosave of theirs', T3);
+    expect(await newerThere('fo2')).toEqual([7, 8]);
+    await commitWithHistory('fo2', save(7, 'mine', T3 + 60_000));
+    expect(await pushSave('fo2', 7)).toBe(false);
+    expect(inCloud(7)).toBe('theirs');
+    expect(await here()).toEqual({ 7: 'mine' });
+  });
+
+  it('does not trip over a slot erased while it is at work, and nothing of it comes back', async () => {
+    for (const slot of [1, 2, 3]) await commitWithHistory('fo2', save(slot, `slot ${slot}`, T1 + slot));
+    // Slot 3 goes first. While it is on its way, slot 2 is erased.
+    const line = globalThis.fetch;
+    vi.stubGlobal('fetch', async (...args: Parameters<typeof fetch>) => {
+      if (/upload/.test(String(args[0]))) {
+        vi.stubGlobal('fetch', line);
+        await deleteSave('fo2', 2);
+      }
+      return line(...args);
+    });
+    expect(await sync()).toMatchObject({ sent: [3, 1], fetched: [], asks: [], problems: [], complete: true });
+    expect(inCloud(2)).toBeUndefined();
+    expect(await sync()).toMatchObject({ sent: [], fetched: [] });
+    expect(await here()).toEqual({ 1: 'slot 1', 3: 'slot 3' });
+  });
+
+  it('sends what a page left behind, without asking the cloud when there is nothing of the kind', async () => {
+    await commitWithHistory('fo2', save(7, 'quick save', T1));
+    fromElsewhere(2, 'theirs', T2);
+    // The game runs: what is newer there stays there.
+    expect(await sendRest('fo2')).toMatchObject({ sent: [7], fetched: [] });
+    expect(inCloud(7)).toBe('quick save');
+    const calls = cloud.calls().length;
+    expect(await sendRest('fo2')).toBeNull();
+    expect(cloud.calls()).toHaveLength(calls);
+  });
+
+  it('starts afresh in another folder, whatever the last one held', async () => {
+    await commitWithHistory('fo2', save(3, 'the newest', T3));
+    await commitWithHistory('fo2', save(4, 'only here', T1));
+    await sync();
+    cloud.config({ savesFolder: '/Backups' });
+    cloud.put('/Backups/Fallout 2/SLOT03.zip', zipSync({ 'SAVEGAME/SLOT03/SAVE.DAT': saveDat('an old one') }), T1);
+    const { sent, fetched, asks } = await sync();
+    expect({ sent, fetched }).toEqual({ sent: [4], fetched: [] });
+    expect(asks.map((item) => item.slot)).toEqual([3]);
+    expect(await here()).toEqual({ 3: 'the newest', 4: 'only here' });
+  });
+
+  it('finds the saves also where they lie among the games', async () => {
+    cloud.config({ savesFolder: '' });
+    await commitWithHistory('fo2', save(1, 'mine', T1));
+    cloud.put('/Fallout 2/SLOT02.zip', zipSync({ 'SAVEGAME/SLOT02/SAVE.DAT': saveDat('theirs') }), T2);
+    expect(await sync()).toMatchObject({ sent: [1], fetched: [2] });
+    expect(cloud.paths()).toEqual(['/Fallout 2/SLOT01.zip', '/Fallout 2/SLOT02.zip']);
   });
 });
 

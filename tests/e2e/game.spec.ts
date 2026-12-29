@@ -3,13 +3,13 @@ import { dirname, join } from 'node:path';
 import { unzipSync, zipSync } from 'fflate';
 import { indexDat, readDatEntry, type DatArchive } from '../../src/lib/dat';
 import { Ini } from '../../src/lib/ini';
-import type { Page } from '@playwright/test';
+import type { Page, TestInfo } from '@playwright/test';
 import type { FileReads } from '../../src/lib/engine/host';
 import { parseSaveHeader, type SaveHeader } from '../../src/lib/savefile';
 import { expect, test } from './fixtures';
 import { sfallLibrary } from '../mods';
 import { tempFolder } from './tempdirs';
-import { distance, engineStats, fingerprint, inProgress, launch, openConsole, pause, pickFolder, showsPicture, waitForPicture } from './helpers';
+import { distance, engineStats, fingerprint, inProgress, ITEM_YELLOW, launch, openConsole, pause, pickFolder, pixelsOf, showsPicture, waitForPicture } from './helpers';
 
 /**
  * Plays the real games. Needs your own copies:
@@ -309,7 +309,7 @@ test('Fallout Et Tu: put together from both games and its package, started, and 
  * the game under it, is shown by what the engine reads (the mod's own
  * archives), where the new game begins (read from a save, where one can be
  * made), and the pictures attached to the test.
- *   FO2_DIR=... RPU="/path/to/rpu_v2.4.34.zip" SONORA="/path/to/Fallout_Sonora_1.16.4E.zip"
+ *   FO2_DIR=... RPU="/path/to/rpu_v2.4.35.zip" SONORA="/path/to/Fallout_Sonora_1.16.4E.zip"
  *   OLYMPUS="/path/to/Olympus-2207-English.zip" RESURRECTION="/path/to/FoRes_EN_1_5.zip" npm run test:e2e -- game
  * NEVADA and MEGAMOD (with FO2_DIR) and FIXT (with FO1_DIR) take the folder each was installed in, or a zip of it;
  * YESTERDAY, the folder its 7z unpacks to.
@@ -824,20 +824,7 @@ test('Fallout 2: what the HILITE switch lights stays lit through saves, a load a
     const path = testInfo.outputPath(`hilite-${name.replace(/\W+/g, '-')}.png`);
     const png = await page.locator('#canvas').screenshot({ path });
     await testInfo.attach(`Fallout 2: HILITE, ${name}`, { path, contentType: 'image/png' });
-    return page.evaluate(async (base64) => {
-      const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
-      const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
-      const canvas = document.createElement('canvas');
-      canvas.width = bitmap.width;
-      canvas.height = bitmap.height;
-      const context = canvas.getContext('2d')!;
-      context.drawImage(bitmap, 0, 0);
-      // Above the interface bar.
-      const pixels = context.getImageData(0, 0, bitmap.width, Math.floor((bitmap.height * 380) / 480)).data;
-      let count = 0;
-      for (let i = 0; i < pixels.length; i += 4) if (pixels[i] === 164 && pixels[i + 1] === 136 && pixels[i + 2] === 48) count++;
-      return count;
-    }, png.toString('base64'));
+    return pixelsOf(page, [164, 136, 48], png);
   };
 
   const plain = await outlined('off');
@@ -881,26 +868,38 @@ test('Fallout 2: what the HILITE switch lights stays lit through saves, a load a
 });
 
 /**
- * Fallout Fixt's sfall settings (its ddraw.ini), which the engine of Fallout
- * follows (engines/fallout1/patches): holding left Shift lights up what lies
- * on the ground, here the bodies by the vault's door in grey, and letting go
- * puts it out.
+ * Holding left Shift lights up what lies on the ground in Fallout as well,
+ * and letting go puts it out: things in yellow, here one the character drops,
+ * and bodies that can be searched in grey, as there are by the vault's door
+ * in Fallout Fixt. The engine takes the key from sfall's settings
+ * (engines/fallout1/patches): those the console makes for Fallout, and those
+ * Fixt comes with.
  */
-test("Fallout Fixt: its sfall settings' key lights up what lies on the ground", async ({ page }, testInfo) => {
-  const fallout = GAMES[0].dir;
-  const source = process.env.FIXT;
-  test.skip(!fallout || !source, 'set FO1_DIR and FIXT to run this');
+test('Fallout: left Shift lights up what lies on the ground', async ({ page }, testInfo) => {
+  test.skip(!GAMES[0].dir, 'set FO1_DIR to run this');
+  await lightsUpOnShift(page, testInfo, 'Fallout', ITEM_YELLOW);
+});
+
+test('Fallout Fixt: left Shift lights up what lies on the ground', async ({ page }, testInfo) => {
+  test.skip(!GAMES[0].dir || !process.env.FIXT, 'set FO1_DIR and FIXT to run this');
+  await lightsUpOnShift(page, testInfo, 'Fallout Fixt', [116, 116, 116], process.env.FIXT);
+});
+
+/** The test of both. `colour`: of the outlines to look for; `mod`: the folder of the mod loaded over Fallout, if it is not Fallout itself. */
+async function lightsUpOnShift(page: Page, testInfo: TestInfo, name: string, colour: Parameters<typeof pixelsOf>[1], mod?: string): Promise<void> {
   test.setTimeout(1_800_000);
   const faults: string[] = [];
   page.on('pageerror', (error) => faults.push(error.message));
 
   await openConsole(page, 'fo1', { skipIntro: true });
-  await pickFolder(page, fallout!);
+  await pickFolder(page, GAMES[0].dir!);
   await expect(page.getByText('HOLODISK LOADED', { exact: true })).toBeVisible({ timeout: 300_000 });
-  await page.goto('#/mods/load');
-  await pickFolder(page, source!);
-  await expect(page.getByRole('heading', { name: 'Fallout Fixt' })).toBeVisible({ timeout: 1_800_000 });
-  await expect(page.getByText('HOLODISK LOADED', { exact: true })).toBeVisible({ timeout: 1_800_000 });
+  if (mod) {
+    await page.goto('#/mods/load');
+    await pickFolder(page, mod);
+    await expect(page.getByRole('heading', { name })).toBeVisible({ timeout: 1_800_000 });
+    await expect(page.getByText('HOLODISK LOADED', { exact: true })).toBeVisible({ timeout: 1_800_000 });
+  }
 
   // A new game with its first ready-made character, outside the vault.
   await launch(page, 'Begin simulation', '1');
@@ -915,47 +914,66 @@ test("Fallout Fixt: its sfall settings' key lights up what lies on the ground", 
   await expect.poll(() => inProgress(page), { timeout: 120_000, intervals: [1000] }).toBe(true);
   await pause(page, 8000);
 
-  const plain = await fingerprint(page);
+  const box = (await page.locator('#canvas').boundingBox())!;
+  const point = (x: number, y: number): [number, number] => [box.x + (x / 640) * box.width, box.y + (y / 480) * box.height];
+  if (!mod) {
+    // Nothing near the door is there to be taken. In the inventory the right button switches to the hand that acts,
+    // which, held on the first thing carried, opens the action menu. Its next line is Drop.
+    await page.keyboard.press('i');
+    await pause(page, 2000);
+    await page.mouse.move(...point(151, 54));
+    await pause(page, 500);
+    await page.mouse.click(...point(151, 54), { button: 'right', delay: 150 });
+    await pause(page, 500);
+    await page.mouse.down();
+    await pause(page, 1200);
+    await page.mouse.move(...point(151, 68));
+    await pause(page, 400);
+    await page.mouse.up();
+    await pause(page, 1000);
+    await page.keyboard.press('Escape');
+  }
+  // Over the bar at the bottom the pointer neither scrolls the map nor lights anything up.
+  await page.mouse.move(...point(320, 440));
+  await pause(page, 1500);
+
+  const outlined = async (when: string): Promise<number> => {
+    const path = testInfo.outputPath(`${when.replace(/\W+/g, '-')}.png`);
+    const png = await page.locator('#canvas').screenshot({ path });
+    await testInfo.attach(`${name}: ${when}`, { path, contentType: 'image/png' });
+    const count = await pixelsOf(page, colour, png);
+    console.log(`${name}: ${when}, ${count} outlined pixels`);
+    return count;
+  };
+  const plain = await outlined('unlit');
   await page.keyboard.down('ShiftLeft');
   await pause(page, 1500);
-  const lit = await fingerprint(page);
-  const path = testInfo.outputPath('fixt-lit.png');
-  await page.locator('#canvas').screenshot({ path });
-  await testInfo.attach('Fallout Fixt: left Shift held', { path, contentType: 'image/png' });
+  const lit = await outlined('left Shift held');
+  expect(lit).toBeGreaterThan(plain + 60);
+  const halfway = (plain + lit) / 2;
   await page.keyboard.up('ShiftLeft');
   await pause(page, 1500);
-  console.log(`Fallout Fixt: Shift held ${distance(plain, lit).toFixed(2)} from the plain picture`);
-  expect(distance(plain, lit)).toBeGreaterThan(0.2);
-  expect(distance(plain, await fingerprint(page))).toBeLessThan(0.1);
+  expect(await outlined('let go')).toBeLessThan(halfway);
 
   // The touch deck's HILITE switch holds the same key, and what it lights stays lit through a quick save and a
   // quick load, whose map comes back with nothing lit.
   const setLights = (on: boolean) => page.evaluate((on) => (window as unknown as { overseerEngine: { setLights(on: boolean): void } }).overseerEngine.setLights(on), on);
   await setLights(true);
   await pause(page, 1500);
-  expect(distance(plain, await fingerprint(page))).toBeGreaterThan(0.2);
+  expect(await outlined('HILITE on')).toBeGreaterThan(halfway);
   await page.keyboard.press('F6');
   await expect(page.locator('#toast')).toHaveText('QUICK SAVED IN SLOT 07', { timeout: 30_000 });
   await pause(page, 2000);
-  expect(distance(plain, await fingerprint(page)), 'after a quick save').toBeGreaterThan(0.2);
+  expect(await outlined('after a quick save')).toBeGreaterThan(halfway);
   await page.keyboard.press('F7');
   await expect(page.locator('#toast')).toHaveText('QUICK LOADED FROM SLOT 07', { timeout: 30_000 });
   await pause(page, 3000);
-  const reloaded = testInfo.outputPath('fixt-lit-after-load.png');
-  await page.locator('#canvas').screenshot({ path: reloaded });
-  await testInfo.attach('Fallout Fixt: HILITE on after a quick load', { path: reloaded, contentType: 'image/png' });
-  const litAfterLoad = await fingerprint(page);
-  const afterLoad = distance(plain, litAfterLoad);
-  console.log(`Fallout Fixt: HILITE on after a quick load ${afterLoad.toFixed(2)} from the plain picture`);
-  expect(afterLoad, 'after a quick load').toBeGreaterThan(0.2);
-  // Off again, the lights go out (the load put its own words in the message box: the plain picture is not quite this one).
+  expect(await outlined('after a quick load')).toBeGreaterThan(halfway);
   await setLights(false);
   await pause(page, 1500);
-  const off = await fingerprint(page);
-  expect(distance(off, litAfterLoad)).toBeGreaterThan(0.2);
-  expect(distance(off, plain)).toBeLessThan(afterLoad);
+  expect(await outlined('HILITE off')).toBeLessThan(halfway);
   expect(faults).toEqual([]);
-});
+}
 
 /**
  * Add-ons, from the real things: FO2tweaks (its archive and settings for the
@@ -1301,6 +1319,17 @@ test('Fallout 2: autosaved on arriving on another map, its picture changed while
   await page.keyboard.press('x');
   await page.keyboard.press('y');
   await expect(page.getByRole('heading', { name: /Fallout 2$/ })).toBeVisible({ timeout: 30_000 });
+
+  // The character picker is narrower than the wide picture: a click beside it once left the whole of it black.
+  await launch(page, 'Begin simulation', '1');
+  await waitForPicture(page, 6000);
+  await page.keyboard.press('n');
+  await pause(page, 4000);
+  const picker = await fingerprint(page);
+  const box = (await page.locator('#canvas').boundingBox())!;
+  await page.mouse.click(box.x + 30, box.y + box.height / 2, { delay: 120 });
+  await pause(page, 1500);
+  expect(distance(await fingerprint(page), picker)).toBeLessThan(4);
   expect(faults).toEqual([]);
 });
 

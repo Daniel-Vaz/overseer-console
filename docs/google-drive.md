@@ -47,9 +47,10 @@ No address of the console is registered with Google, so one client works whereve
 
 ## What it does
 
-- **Saves.** *Save archives* offers *Upload to Google Drive* and *Fetch from Google Drive*. Nothing moves by itself. A
-  save only ever replaces an older one, and what a fetch replaces goes into the slot's history. In the Drive a slot is
-  one zip, `Overseer Console/Saves/<game>/SLOTnn.zip`: the archive the console exports, so it unpacks into a desktop
+- **Saves.** *Save archives* offers *Upload to Google Drive* and *Fetch from Google Drive*. A save only ever replaces an
+  older one, and what a fetch replaces goes into the slot's history. Or switch on **Keep saves in sync** under Cloud
+  link, and the console moves them by itself: see [Saves in sync](cloud-storage.md#saves-in-sync). In the Drive a slot
+  is one zip, `Overseer Console/Saves/<game>/SLOTnn.zip`: the archive the console exports, so it unpacks into a desktop
   install. Erasing a save that was uploaded puts its copy in Drive's trash.
 - **Games and mods.** Google lets the console see only what it put in your Drive itself: a file you put in its folder
   with Google Drive's own website or app stays out of its sight, even in the right place. So games and mods go in

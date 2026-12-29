@@ -2,18 +2,21 @@
   import { onMount, tick as settled } from 'svelte';
   import { gameDef, isBaseGame, isGameId, isModId, type GameId } from '../lib/games';
   import { isKnownMod } from '../lib/mods/catalog';
+  import { padName } from '../lib/pad';
   import { sourcesFromDrop } from '../lib/storage/importer';
   import Glyph from './components/Glyph.svelte';
   import Pest from './components/Pest.svelte';
   import Vault from './components/Vault.svelte';
   import { isTyping } from './keys';
   import { screenOf } from './mods';
+  import { consolePad, padHints } from './pad';
   import Boot from './screens/Boot.svelte';
   import Addon from './screens/Addon.svelte';
   import Cloud from './screens/Cloud.svelte';
   import Credits from './screens/Credits.svelte';
   import Report from './screens/Report.svelte';
   import Game from './screens/Game.svelte';
+  import Launching from './screens/Launching.svelte';
   import Main from './screens/Main.svelte';
   import Manual from './screens/Manual.svelte';
   import Mod from './screens/Mod.svelte';
@@ -26,6 +29,8 @@
   import VanBuren from './screens/VanBuren.svelte';
   import { sfx } from './sfx';
   import { consoleState as sys } from './state.svelte';
+  import { syncState } from './sync';
+  import type { Hint } from './types';
   import { REMARKS } from './vault/remarks';
 
   const BOOTED_KEY = 'overseer-console:booted';
@@ -44,6 +49,9 @@
   /** There is more of the screen below what shows. */
   let more = $state(false);
 
+  /** How the saves stand with the cloud, where they are kept in sync: the LINK lamp. */
+  const sync = $derived(syncState());
+
   const section = $derived(route[0] ?? '');
   const game = $derived<GameId | null>(isGameId(route[0]) ? route[0] : isGameId(route[1]) ? route[1] : null);
   /** The game whose deck is on the screen. */
@@ -54,6 +62,13 @@
   const addonPage = $derived(section === 'mods' && route[1] === 'addons' && route[2] ? route[2] : null);
   /** What the Mod library shows, when it is on the screen. */
   const library = $derived(route[1] === 'load' ? 'load' : route[1] === 'known' ? 'known' : route[1] === 'addons' ? 'addons' : 'library');
+
+  /** The main directory is on the screen. */
+  const atMain = $derived(booted && !sys.launch && section === '');
+  /** The line under the screen: the screen's keys, or a controller's buttons for them while that is what the player uses. */
+  const hints = $derived<Hint[]>(
+    !sys.pad ? sys.hints : [...padHints(sys.hints, sys.pad), ...(atMain && sys.continueFrom() ? [[padName('menu', sys.pad), 'CONTINUE'] satisfies Hint] : [])],
+  );
 
   $effect(() => {
     // A mod's page was its deck's while Fallout Et Tu had a deck of its own.
@@ -84,43 +99,45 @@
   const title = $derived(
     !booted
       ? 'POWER-ON SELF TEST'
-      : section === ''
-        ? 'MAIN DIRECTORY'
-        : section === 'saves'
-          ? route[2] === 'modify'
-            ? 'SAVE ARCHIVES // MODIFY'
-            : 'SAVE ARCHIVES'
-          : section === 'settings'
-            ? route[1] === 'cloud'
-              ? cloudTitle
-              : route[1] === 'picture'
-                ? 'PICTURE'
-                : 'TERMINAL SETTINGS'
-            : section === 'manual'
-              ? 'OPERATIONS MANUAL'
-              : section === 'credits'
-                ? 'CREDITS AND LEGAL'
-                : section === 'report'
-                  ? 'PROBLEM REPORT'
-                : section === 'mods'
-                  ? modPage
-                    ? `MOD LIBRARY // ${gameDef(modPage).short}`
-                    : addonPage
-                      ? `MOD LIBRARY // ${(sys.addons.find((addon) => addon.id === addonPage)?.title ?? 'ADD-ON').toUpperCase()}`
-                      : library === 'addons'
-                        ? 'MOD LIBRARY // ADD-ON'
-                        : library === 'load'
-                          ? 'MOD LIBRARY // LOAD'
-                          : library === 'known'
-                            ? 'MOD LIBRARY // KNOWN MODS'
-                            : route[1] === 'install'
-                              ? 'MOD LIBRARY // INSTALL'
-                              : 'MOD LIBRARY'
-                  : deck
-                    ? `HOLODISK DECK ${gameDef(deck).deck}`
-                    : section === 'vanburen'
-                      ? 'PROTOTYPE // VAN BUREN'
-                      : 'UNKNOWN',
+      : sys.launch
+        ? 'STAND BY'
+        : section === ''
+          ? 'MAIN DIRECTORY'
+          : section === 'saves'
+            ? route[2] === 'modify'
+              ? 'SAVE ARCHIVES // MODIFY'
+              : 'SAVE ARCHIVES'
+            : section === 'settings'
+              ? route[1] === 'cloud'
+                ? cloudTitle
+                : route[1] === 'picture'
+                  ? 'PICTURE'
+                  : 'TERMINAL SETTINGS'
+              : section === 'manual'
+                ? 'OPERATIONS MANUAL'
+                : section === 'credits'
+                  ? 'CREDITS AND LEGAL'
+                  : section === 'report'
+                    ? 'PROBLEM REPORT'
+                    : section === 'mods'
+                      ? modPage
+                        ? `MOD LIBRARY // ${gameDef(modPage).short}`
+                        : addonPage
+                          ? `MOD LIBRARY // ${(sys.addons.find((addon) => addon.id === addonPage)?.title ?? 'ADD-ON').toUpperCase()}`
+                          : library === 'addons'
+                            ? 'MOD LIBRARY // ADD-ON'
+                            : library === 'load'
+                              ? 'MOD LIBRARY // LOAD'
+                              : library === 'known'
+                                ? 'MOD LIBRARY // KNOWN MODS'
+                                : route[1] === 'install'
+                                  ? 'MOD LIBRARY // INSTALL'
+                                  : 'MOD LIBRARY'
+                      : deck
+                        ? `HOLODISK DECK ${gameDef(deck).deck}`
+                        : section === 'vanburen'
+                          ? 'PROTOTYPE // VAN BUREN'
+                          : 'UNKNOWN',
   );
 
   /** Goes to a screen. `replace`: in place of this one in the browser's history, for a screen that has become another. */
@@ -155,7 +172,7 @@
   }
 
   onMount(() => {
-    void sys.refresh();
+    void sys.refresh().then(() => sys.syncSaves());
     tick();
     const timer = setInterval(tick, 1000);
     const onHash = () => {
@@ -165,13 +182,30 @@
     };
     window.addEventListener('hashchange', onHash);
     // Coming back from a game: saves and timestamps may have changed.
-    const onShow = () => void sys.refresh();
+    const onShow = (event: PageTransitionEvent) => {
+      const read = sys.refresh();
+      if (event.persisted) void read.then(() => sys.syncSaves());
+    };
     window.addEventListener('pageshow', onShow);
     // A copy that is running ends with the page. The browser asks before it lets that happen.
     const onLeave = (event: BeforeUnloadEvent) => {
       if (sys.working) event.preventDefault();
     };
     window.addEventListener('beforeunload', onLeave);
+
+    consolePad({
+      main: () => atMain,
+      hints: () => sys.hints,
+      scroll: (pixels) => body?.scrollBy({ top: pixels }),
+      used: (maker) => (sys.pad = maker),
+      strange: () => sys.notify("This browser does not know that controller's layout. One for Xbox, PlayStation or Switch works."),
+    });
+    // To most browsers a controller's button is no reason to open a file picker, and they say nothing of it.
+    const onPicker = (event: Event) => {
+      const picker = event.target instanceof HTMLInputElement && event.target.type === 'file';
+      if (picker && sys.pad && navigator.userActivation?.isActive === false) sys.notify('This browser opens its file picker only for a key press or a click, not for a controller.');
+    };
+    window.addEventListener('click', onPicker, true);
 
     // What is on the screen changes, and so does the room it has.
     let pending = 0;
@@ -193,6 +227,7 @@
       window.removeEventListener('hashchange', onHash);
       window.removeEventListener('pageshow', onShow);
       window.removeEventListener('beforeunload', onLeave);
+      window.removeEventListener('click', onPicker, true);
     };
   });
 
@@ -303,6 +338,8 @@
           <main class="body" bind:this={body} tabindex="-1" onscroll={gauge}>
             {#if !booted}
               <Boot ondone={finishBoot} />
+            {:else if sys.launch}
+              <Launching launch={sys.launch} />
             {:else if section === ''}
               <Main {go} />
             {:else if section === 'saves' && game && route[2] === 'modify' && Number(route[3]) > 0}
@@ -359,11 +396,13 @@
               <span class="more" aria-hidden="true">-- MORE --</span>
             {/if}
             <!-- What the entry under the cursor does. Under the screen, so that it shows wherever the screen has been scrolled to. -->
-            {#if sys.noted}
+            {#if sys.notice}
+              <p class="menu-note amber" role="status">{sys.notice}</p>
+            {:else if sys.noted}
               <p class="menu-note" aria-live="polite">{sys.note}</p>
             {/if}
             <div class="hints">
-              {#each sys.hints as [key, label] (key)}
+              {#each hints as [key, label] (key)}
                 <span><b>{key}</b> {label}</span>
               {/each}
             </div>
@@ -389,6 +428,9 @@
       {/key}
       <button class="lamp on" type="button" title="Power" onclick={cyclePower}>PWR<span class="sr-only"> off and on again</span></button>
       <span class="lamp amber optional" class:on={sys.working} class:busy={sys.working} title="Disk activity">DISK</span>
+      {#if sync}
+        <span class="lamp optional" class:green={!sync.tone} class:amber={sync.tone} class:on={sync.word !== '...'} class:busy={sys.sync.busy} title={`Saves in the cloud: ${sync.word.toLowerCase()}`}>LINK</span>
+      {/if}
       <span class="hazard"></span>
       <button class="switch" type="button" aria-pressed={sys.settings.crt} onclick={() => toggle('crt')}>
         CRT<span class="sr-only"> effects</span>

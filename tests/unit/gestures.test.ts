@@ -311,6 +311,50 @@ describe('trackpad pointer', () => {
     up(1);
     expect(gestures.pointer).toEqual({ x: 50, y: 60 });
   });
+
+  it('comes in from the edge of the picture when told to, and stays where it is anywhere else', () => {
+    down(1, 600, 400);
+    move(1, 580, 400);
+    move(1, -600, -700);
+    up(1);
+    expect(gestures.pointer).toEqual({ x: 0, y: 0 });
+    actions.length = 0;
+    gestures.offEdge(3);
+    gestures.offEdge(3);
+    expect(log()).toEqual(['move 3,3']);
+
+    gestures.pointerMovedTo(639, 200);
+    gestures.offEdge(3);
+    expect(log()).toEqual(['move 3,3', 'move 636,200']);
+  });
+
+  it('stays at the edge for as long as a finger holds it there', () => {
+    down(1, 600, 400);
+    move(1, 580, 400);
+    move(1, -600, 400);
+    actions.length = 0;
+    gestures.offEdge(3);
+    expect(log()).toEqual([]);
+    expect(gestures.pointer).toEqual({ x: 0, y: 240 });
+  });
+});
+
+describe('a stick', () => {
+  beforeEach(() => start('direct'));
+
+  it('moves the pointer on from where it is, as far as the edge', () => {
+    gestures.nudge(-20, 10);
+    gestures.nudge(-500, 0);
+    expect(log()).toEqual(['move 300,250', 'move 0,250']);
+  });
+
+  it('leaves the pointer to a finger that is on the picture', () => {
+    down(1, 100, 200);
+    wait(HOLD);
+    actions.length = 0;
+    gestures.nudge(50, 50);
+    expect(log()).toEqual([]);
+  });
 });
 
 describe('hybrid pointer', () => {

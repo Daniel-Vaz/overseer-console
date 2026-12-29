@@ -41,7 +41,10 @@
     }
   });
 
-  const items: MenuItem[] = [
+  /** Saves were being kept in sync when the cloud ended the link. */
+  const cut = $derived(sys.settings.cloudSync && !sys.cloud.linked);
+
+  const items = $derived<MenuItem[]>([
     {
       key: '1',
       label: 'Dropbox',
@@ -58,8 +61,19 @@
       note: 'Six steps to set up: a project in your own Google Cloud, with a client for the console. A free Google account holds up to 15 GB, shared with Gmail and Google Photos: room for the games and every mod the console knows.',
       action: () => go('settings/cloud/drive'),
     },
+    ...(cut
+      ? [
+          {
+            key: 's',
+            label: 'Stop keeping saves in sync',
+            icon: 'unlink',
+            note: 'The console no longer says that the link has ended. Your saves stay in this browser.',
+            action: () => sys.setCloudSync(false),
+          } satisfies MenuItem,
+        ]
+      : []),
     { key: '0', label: 'Back', icon: 'back', action: () => go('settings') },
-  ];
+  ]);
 
   const pointed = $derived(items[selected]);
 </script>
@@ -73,6 +87,16 @@
 {:else}
   <h1>Cloud link</h1>
   <p class="sub">Optional. Your saves in your own Dropbox or Google Drive, and your games loaded from it.</p>
+
+  {#if cut}
+    <div class="panel signed warn" role="status">
+      <Glyph name="warning" tone="amber" />
+      <div>
+        <p class="amber">YOUR CLOUD HAS ENDED THE LINK</p>
+        <p class="why">Saves are not synced until you link it again. The ones made since stay in this browser and go there then.</p>
+      </div>
+    </div>
+  {/if}
 
   <div class="columns">
     <div>

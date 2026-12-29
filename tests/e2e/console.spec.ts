@@ -669,7 +669,7 @@ test('Fallout 2 starts with what its engine adds, and as the original when that 
   await expect(entry).toContainText('ON');
   await page.keyboard.press('6');
   await expect(entry).toContainText('OFF');
-  await expect(page.locator('.menu-note')).toContainText('Fallout 2 and its mods as the original engine played them.');
+  await expect(page.locator('.menu-note')).toContainText('The games as the original engines played them.');
 
   await toTheGate(page, 'fo2', folder);
   const original = await game();
@@ -677,6 +677,28 @@ test('Fallout 2 starts with what its engine adds, and as the original when that 
   expect(original.lights).toBeNull();
   expect(original.config).toContain('inventory_columns=1');
   expect(original.config).toContain('auto_open_doors=0');
+});
+
+test('Fallout starts with the key that lights things up, and as the original when that is switched off', async ({ page }) => {
+  // Its engine reads the key from sfall's settings, a file Fallout itself does not come with.
+  const sfall = () =>
+    page.evaluate(() => {
+      const { FS } = (window as unknown as { overseerEngine: { module: { FS: { analyzePath(path: string): { exists: boolean }; readFile(path: string): Uint8Array } } } }).overseerEngine.module;
+      return FS.analyzePath('/game/ddraw.ini').exists ? new TextDecoder().decode(FS.readFile('/game/ddraw.ini')) : null;
+    });
+  const folder = await fakeFallout1Folder();
+
+  await openConsole(page);
+  await toTheGate(page, 'fo1', folder);
+  expect(await sfall()).toContain('ToggleItemHighlightsKey=42');
+
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('heading', { name: 'SIMULATION 01: Fallout' })).toBeVisible();
+  await page.goto('#/settings');
+  await page.keyboard.press('6');
+  await expect(page.locator('.menu li').filter({ hasText: 'Game improvements' })).toContainText('OFF');
+  await toTheGate(page, 'fo1', folder);
+  expect(await sfall()).toBeNull();
 });
 
 test('fast forward runs the clock of either engine several times as fast, and a suspended game stays suspended', async ({ page }) => {

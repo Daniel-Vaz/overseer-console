@@ -1,5 +1,16 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { CLASSIC_SCREEN, buildConfigFiles, chooseScreen, highScreen, musicPath, sfallLightsAtKey, wantsEngineData, wideScreen } from '../../src/lib/engine/config';
+import {
+  CLASSIC_SCREEN,
+  buildConfigFiles,
+  chooseScreen,
+  highScreen,
+  musicPath,
+  sfallLightsAtKey,
+  wantsEngineData,
+  wantsLights,
+  wideScreen,
+  withSfallLights,
+} from '../../src/lib/engine/config';
 import { registerMod, type GameId } from '../../src/lib/games';
 import { Ini } from '../../src/lib/ini';
 import type { Manifest } from '../../src/lib/storage/manifest';
@@ -70,6 +81,41 @@ describe('sfallLightsAtKey', () => {
   });
 });
 
+describe('withSfallLights', () => {
+  it("gives Fallout the console's key, and none of sfall's rules with it", () => {
+    const text = withSfallLights(undefined)!;
+    expect(sfallLightsAtKey(text)).toBe(true);
+    const ini = Ini.parse(text);
+    expect(ini.get('Input', 'TurnHighlightContainers')).toBe('1');
+    // What the engine takes for switched on where a ddraw.ini does not say (see its sfall_config.cc): Fallout had none of it.
+    expect(ini.get('Misc', 'DialogueFix')).toBe('0');
+    expect(ini.get('Misc', 'BonusHtHDamageFix')).toBe('0');
+    expect(ini.get('Input', 'MiddleMouse')).toBe('0');
+  });
+
+  it("leaves the rest of a mod's own file as it is", () => {
+    const ini = Ini.parse(withSfallLights('[Misc]\r\nFreeWeight=1\r\n[Speed]\r\nEnable=1\r\n[Input]\r\nMiddleMouse=0x30\r\nToggleItemHighlightsKey=0\r\n')!);
+    expect(ini.get('Input', 'ToggleItemHighlightsKey')).toBe('42');
+    expect(ini.get('Input', 'TurnHighlightContainers')).toBe('1');
+    expect(ini.get('Misc', 'FreeWeight')).toBe('1');
+    expect(ini.get('Speed', 'Enable')).toBe('1');
+    expect(ini.get('Input', 'MiddleMouse')).toBe('0x30');
+    // What it leaves out is as the engine has it for a game that comes with sfall.
+    expect(ini.get('Misc', 'DialogueFix')).toBeUndefined();
+  });
+
+  it('has nothing to do where the key is there already', () => {
+    expect(withSfallLights('[Input]\nToggleItemHighlightsKey=0x2A\nTurnHighlightContainers=0\n')).toBeNull();
+  });
+});
+
+describe('wantsLights', () => {
+  it('follows the improvements in either game, and is always on where a mod was made with them', () => {
+    expect([wantsLights('fo1', true), wantsLights('fo2', true), wantsLights('ettu', true)]).toEqual([true, true, true]);
+    expect([wantsLights('fo1', false), wantsLights('fo2', false), wantsLights('ettu', false)]).toEqual([false, false, true]);
+  });
+});
+
 describe('musicPath', () => {
   it('finds the music wherever the install keeps it', () => {
     expect(musicPath('fo2', manifest('fo2', ['sound/music/01hub.acm']))).toBe('sound\\music\\');
@@ -122,6 +168,39 @@ describe('buildConfigFiles', () => {
     expect(res.get('MAIN', 'SCR_WIDTH')).toBe('640');
     expect(res.get('MAIN', 'SCR_HEIGHT')).toBe('480');
     expect(res.get('MAIN', 'WINDOWED')).toBe('1');
+  });
+
+  it('plays a copy in its own language, also where one in another was loaded before', () => {
+    const start = { game: 'fo2' as const, screen: CLASSIC_SCREEN, skipIntro: false };
+    const language = (inputs: Partial<Parameters<typeof buildConfigFiles>[0]> & { manifest: Manifest }) =>
+      Ini.parse(buildConfigFiles({ ...start, ...inputs })['fallout2.cfg']!).get('system', 'language');
+    const spanish = manifest('fo2', ['master.dat'], '[system]\nlanguage=Spanish\n');
+    expect(language({ manifest: spanish })).toBe('spanish');
+    expect(language({ manifest: spanish, savedConfig: '[system]\nlanguage=english\n[preferences]\ncombat_speed=50\n' })).toBe('spanish');
+    // Loaded without its settings file, but found to be in German.
+    expect(language({ manifest: { ...manifest('fo2', ['master.dat']), language: 'german' }, savedConfig: '[system]\nlanguage=english\n' })).toBe('german');
+  });
+
+  it("plays a mod in the language of the translation that is switched on, else the game's", () => {
+    const language = (inputs: Omit<Parameters<typeof buildConfigFiles>[0], 'screen' | 'skipIntro'>) =>
+      Ini.parse(buildConfigFiles({ ...inputs, screen: CLASSIC_SCREEN, skipIntro: false })['fallout2.cfg']!).get('system', 'language');
+    const base = manifest('fo2', ['master.dat', 'critter.dat'], '[system]\nlanguage=spanish\n');
+    const ettu = manifest('ettu', ['mods/fo1_base', 'mods/fo1_lang_german', 'mods/fo1_lang_french', 'mods/mods_order.txt'], '[system]\nlanguage=english\n');
+    expect(language({ game: 'ettu', manifest: ettu, base, modsOrder: 'fo1_base\r\n;fo1_lang_german\r\n;fo1_lang_french\r\n' })).toBe('english');
+    expect(language({ game: 'ettu', manifest: ettu, base, modsOrder: 'fo1_base\r\n;fo1_lang_german\r\nfo1_lang_french\r\n' })).toBe('french');
+    // Switched off again, it is as it came, whatever the engine last saved.
+    expect(language({ game: 'ettu', manifest: ettu, base, modsOrder: 'fo1_base\r\n', savedConfig: '[system]\nlanguage=french\n' })).toBe('english');
+
+    // The Restoration Project names all its translations in its load order. It is unpacked into the game's folder, whose
+    // settings it keeps.
+    registerMod({ id: 'rpu', known: 'rpu', title: 'Restoration Project', base: 'fo2' });
+    const order = 'rpu.dat\r\nrpu_german.dat\r\nrpu_russian.dat\r\n';
+    const rpu: Manifest = { ...manifest('rpu', ['mods/rpu.dat', 'mods/mods_order.txt']), mod: { record: { id: 'rpu', known: 'rpu', title: 'Restoration Project', base: 'fo2' }, layout: 'over' } };
+    expect(language({ game: 'rpu', manifest: rpu, base, modsOrder: order })).toBe('spanish');
+    expect(language({ game: 'rpu', manifest: rpu, base: manifest('fo2', ['master.dat', 'critter.dat']), modsOrder: order })).toBe('english');
+    // One of them laid over it as an add-on.
+    const german: Manifest = { ...manifest('german', ['mods/rpu_german.dat']), addon: { record: { id: 'german', title: 'German', base: 'fo2' }, order: ['rpu_german.dat'] } };
+    expect(language({ game: 'rpu', manifest: rpu, base, modsOrder: order, addons: [german] })).toBe('german');
   });
 
   it('points Fallout Et Tu at the game it is played on, and at what it borrowed', () => {
@@ -197,14 +276,14 @@ describe('buildConfigFiles', () => {
     const base = manifest('fo2', ['master.dat', 'critter.dat']);
     const added = (cfg: string | undefined) => {
       const ini = Ini.parse(cfg!);
-      return [ini.get('ui', 'expand_world_map'), ini.get('qol', 'move_landing_marker'), ini.get('qol', 'melee_move_and_attack'), ini.get('speed', 'enabled')];
+      return [ini.get('ui', 'expand_world_map'), ini.get('qol', 'move_landing_marker'), ini.get('qol', 'melee_move_and_attack'), ini.get('qol', 'critter_highlight'), ini.get('speed', 'enabled')];
     };
     for (const improvements of [true, false]) {
       const start = { screen: CLASSIC_SCREEN, skipIntro: false, improvements };
-      expect(added(buildConfigFiles({ ...start, game: 'fo2', manifest: base })['fallout2.cfg'])).toEqual(['0', '0', '0', '0']);
-      expect(added(buildConfigFiles({ ...start, game: 'ettu', manifest: manifest('ettu', ['mods/fo1_base']), base })['fallout2.cfg'])).toEqual(['0', '0', '0', '0']);
+      expect(added(buildConfigFiles({ ...start, game: 'fo2', manifest: base })['fallout2.cfg'])).toEqual(['0', '0', '0', '0', '0']);
+      expect(added(buildConfigFiles({ ...start, game: 'ettu', manifest: manifest('ettu', ['mods/fo1_base']), base })['fallout2.cfg'])).toEqual(['0', '0', '0', '0', '0']);
       const shipped = manifest('ettu', ['mods/fo1_base'], '[ui]\nexpand_world_map=1\n[qol]\nmove_landing_marker=1\n');
-      expect(added(buildConfigFiles({ ...start, game: 'ettu', manifest: shipped, base })['fallout2.cfg'])).toEqual(['1', '1', '0', '0']);
+      expect(added(buildConfigFiles({ ...start, game: 'ettu', manifest: shipped, base })['fallout2.cfg'])).toEqual(['1', '1', '0', '0', '0']);
     }
   });
 
@@ -261,9 +340,16 @@ describe('buildConfigFiles', () => {
     expect(ini.get('ui', 'extend_ap_bar')).toBeUndefined();
     expect(ini.get('qol', 'party_loot_and_barter')).toBe('1');
 
-    const fallout = buildConfigFiles({ game: 'fo1', manifest: manifest('fo1', ['MASTER.DAT']), screen: CLASSIC_SCREEN, skipIntro: false, improvements: true });
-    expect(Object.keys(fallout).sort()).toEqual(['f1_res.ini', 'fallout.cfg']);
+    // What Fallout gets is the key that lights things up, in the file its engine reads that from.
+    const start = { game: 'fo1' as const, manifest: manifest('fo1', ['MASTER.DAT']), screen: CLASSIC_SCREEN, skipIntro: false };
+    const fallout = buildConfigFiles({ ...start, improvements: true });
+    expect(Object.keys(fallout).sort()).toEqual(['ddraw.ini', 'f1_res.ini', 'fallout.cfg']);
+    expect(fallout['ddraw.ini']).toBe(withSfallLights(undefined));
     expect(fallout['fallout.cfg']).not.toContain('inventory_columns');
+    // A mod of Fallout's with the key in its own file already: that file is left where it is, as with the improvements off.
+    const own = '[Input]\r\nToggleItemHighlightsKey=42\r\n';
+    expect(Object.keys(buildConfigFiles({ ...start, improvements: true, sfall: own })).sort()).toEqual(['f1_res.ini', 'fallout.cfg']);
+    expect(Object.keys(buildConfigFiles({ ...start, improvements: false, sfall: '[Misc]\r\n' })).sort()).toEqual(['f1_res.ini', 'fallout.cfg']);
 
     // The engine's own data file goes with the improvements, and with a game made for them.
     expect([wantsEngineData('fo2', true), wantsEngineData('fo2', false)]).toEqual([true, false]);

@@ -32,9 +32,9 @@ function save(items: Item[] = [item(4, 1, 0x02000000), item(1, 1, 0x04000000), i
   });
 }
 
-async function furnish(page: Page, saves: Record<string, Uint8Array> = { 'SAVEGAME/SLOT02/SAVE.DAT': save() }): Promise<void> {
+async function furnish(page: Page, saves: Record<string, Uint8Array> = { 'SAVEGAME/SLOT02/SAVE.DAT': save() }, language?: string): Promise<void> {
   await openConsole(page, 'fo2');
-  await pickFolder(page, await fakeFallout2ForEditor());
+  await pickFolder(page, await fakeFallout2ForEditor(language));
   await expect(page.getByText('HOLODISK LOADED', { exact: true })).toBeVisible({ timeout: 60_000 });
   await page.goto('#/saves/fo2');
   // Each save with the map it names (buildSave: the temple), as a game writes it: without it the save is turned away.
@@ -353,6 +353,61 @@ test('asks before leaving with changes not written, and leaves the save as it wa
   await page.keyboard.press('y');
   await expect(page).toHaveURL(/#\/saves\/fo2\/2$/);
   await expect(page.locator('.menu li', { hasText: 'Earlier versions' })).toContainText('NONE YET');
+});
+
+test('reads a copy in another language, which has nothing in English', async ({ page }) => {
+  await furnish(page, undefined, 'spanish');
+  await page.goto('#/saves/fo2/2');
+  await expect(page.locator('.sheet')).toContainText('Tagged Small Guns, Sigilo español, Speech');
+  await page.goto('#/saves/fo2/modify/2');
+  await expect(page.locator('.modify-who')).toContainText('Narg, LEVEL 3');
+  await page.keyboard.press('3');
+  await cursorTo(page, 'Sigilo español');
+  await expect(selected(page).locator('.sign')).toHaveText('*');
+  await expect(page.locator('.board.card')).toContainText('What Sigilo español is.');
+});
+
+test('takes a name in the letters of the game, and shows it so everywhere', async ({ page }) => {
+  await furnish(page, undefined, 'polish');
+  await page.goto('#/saves/fo2/modify/2');
+  await expect(selected(page)).toContainText('Name');
+  await page.keyboard.press('Enter');
+  await page.locator('.value-input').fill('Łukasz Иван');
+  await page.keyboard.press('Enter');
+  // A Polish copy has nothing to draw Cyrillic with.
+  await expect(selected(page).locator('.value')).toHaveText('Łukasz');
+  await page.keyboard.press('0');
+  await page.keyboard.press('w');
+  await expect(page.getByText('SLOT 02 MODIFIED: 1 change written.')).toBeVisible();
+  await expect(page.locator('.modify-who')).toContainText('Łukasz, LEVEL 3');
+  await page.keyboard.press('0');
+  await expect(page.locator('.readout')).toContainText('Łukasz');
+  await page.goto('#/fo2');
+  await expect(page.locator('.menu li', { hasText: 'Continue' })).toBeVisible();
+  await page.keyboard.press('Home');
+  await expect(page.locator('.menu-note')).toContainText('Łukasz (level 3)');
+});
+
+test('remembers what a game calls things for as long as it stays loaded', async ({ page }) => {
+  await furnish(page);
+  const sheet = page.locator('.sheet');
+  await page.goto('#/saves/fo2/2');
+  await expect(sheet).toContainText('Small Guns, Sneak, Speech');
+  // Another word put in what is remembered comes back after a reload: the game's archives were not read again.
+  await page.evaluate(() => {
+    const key = 'overseer-console:facts:fo2';
+    const facts = JSON.parse(localStorage.getItem(key)!) as { skills: string[] };
+    facts.skills[8] = 'Remembered';
+    localStorage.setItem(key, JSON.stringify(facts));
+  });
+  await page.reload();
+  await expect(sheet).toContainText('Small Guns, Remembered, Speech');
+  // Another copy loaded in its place is read anew.
+  await page.goto('#/fo2');
+  await pickFolder(page, await fakeFallout2ForEditor('spanish'));
+  await expect(page.getByText('HOLODISK LOADED', { exact: true })).toBeVisible({ timeout: 60_000 });
+  await page.goto('#/saves/fo2/2');
+  await expect(sheet).toContainText('Small Guns, Sigilo español, Speech');
 });
 
 test('refuses a save it cannot account for, and says why', async ({ page }) => {

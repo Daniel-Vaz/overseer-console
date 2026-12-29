@@ -876,6 +876,12 @@ kbd {
   content: '';
 }
 
+/* Something the player should know now takes the line for a few seconds. */
+.menu-note.amber,
+.menu-note.amber::before {
+  color: var(--amber);
+}
+
 /* ------------------------------------------------------------------ */
 /* Layout                                                              */
 /* ------------------------------------------------------------------ */
@@ -1727,6 +1733,11 @@ kbd {
     display: none;
   }
 
+  /* Nor has one that holds a picture and no more. */
+  .board:has(> .glyph:only-child) {
+    display: none;
+  }
+
   /* The editor: its card above the list, small, and one section at a time. */
   .modify-main {
     grid-template-columns: minmax(0, 1fr);
@@ -1895,6 +1906,10 @@ kbd {
 
   .menu button .leader {
     display: none;
+  }
+
+  .menu button .state {
+    padding-left: 1ch;
   }
 
   .menu-note {

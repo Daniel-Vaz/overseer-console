@@ -446,7 +446,7 @@ index 7cdab3c..c4b5827 100644
                  char rankString[256];
                  snprintf(rankString, sizeof(rankString), "(%d)", rank);
 diff --git a/src/combat.cc b/src/combat.cc
-index 34e1eda..c1c5346 100644
+index 5ddb054..a04ccc1 100644
 --- a/src/combat.cc
 +++ b/src/combat.cc
 @@ -45,6 +45,7 @@

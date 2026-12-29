@@ -60,10 +60,10 @@ export const MOD_RELEASES: Partial<Record<KnownModId, ModRelease>> = {
   rpu: {
     mod: 'rpu',
     kind: 'zip',
-    version: '2.4.34',
-    file: 'rpu_v2.4.34.zip',
-    url: 'https://github.com/BGforgeNet/Fallout2_Restoration_Project/releases/download/v2.4.34/rpu_v2.4.34.zip',
-    bytes: 866_970_542,
+    version: '2.4.35',
+    file: 'rpu_v2.4.35.zip',
+    url: 'https://github.com/BGforgeNet/Fallout2_Restoration_Project/releases/download/v2.4.35/rpu_v2.4.35.zip',
+    bytes: 835_505_482,
     github: { repo: 'BGforgeNet/Fallout2_Restoration_Project', asset: /^rpu_v[\d.]+\.zip$/ },
   },
   sonora: {

@@ -24,8 +24,12 @@ const DB_VERSION = 1;
 const VERSIONS = 'versions';
 const BLOBS = 'blobs';
 
-/** 'cloud' is a save fetched from Dropbox (the only cloud there was when it was named), 'drive' one from Google Drive. */
-export type VersionCause = 'save' | 'import' | 'restore' | 'cloud' | 'drive' | 'erase' | 'edit';
+/**
+ * 'cloud' is a save fetched from Dropbox (the only cloud there was when it
+ * was named), 'drive' one from Google Drive. 'passed' is another device's
+ * save of a slot whose own save the player chose to keep.
+ */
+export type VersionCause = 'save' | 'import' | 'restore' | 'cloud' | 'drive' | 'erase' | 'edit' | 'passed';
 
 interface VersionFile {
   key: string;
@@ -418,13 +422,13 @@ export async function readVersionSave(version: SaveVersion): Promise<Uint8Array 
  * Puts a version back into its slot. What the slot held until now becomes a
  * version in turn, so going back can itself be undone.
  */
-export async function restoreVersion(game: GameId, slot: number, id: number): Promise<void> {
+export async function restoreVersion(game: GameId, slot: number, id: number, cause: VersionCause = 'restore'): Promise<void> {
   const version = (await listVersions(game, slot)).find((item) => item.id === id);
   if (!version) throw new Error('that version is no longer in browser storage');
   // Read everything before touching the slot: an incomplete version must not
   // cost the player the save they have.
   const puts = await versionFiles(version);
-  await replaceSlot(game, slot, puts, 'restore');
+  await replaceSlot(game, slot, puts, cause);
   // It is the slot's content again, no longer history.
   await deleteVersions(game, slot, id).catch(historyFailed);
 }

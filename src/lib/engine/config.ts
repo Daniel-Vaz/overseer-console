@@ -11,7 +11,8 @@ import { gameDef, type GameId } from '../games';
 import { Ini } from '../ini';
 import type { Picture } from '../settings';
 import { pathKey, type Manifest } from '../storage/manifest';
-import { addonModsOrder, baseFolder, mountGame, mountedMusic, type Mounted } from '../storage/mount';
+import { addonModsOrder, baseFolder, mountGame, mountedMusic, openedMods, type Mounted } from '../storage/mount';
+import { ENGLISH, languageNamed } from '../words';
 
 export interface ScreenSize {
   width: number;
@@ -102,6 +103,8 @@ const LEFT_OFF: readonly (readonly [section: string, key: string])[] = [
   ['qol', 'move_landing_marker'],
   // A click on a foe out of reach walks up to it and strikes.
   ['qol', 'melee_move_and_attack'],
+  // Bodies that can be searched outlined under the pointer, where something stands before them.
+  ['qol', 'critter_highlight'],
   // Game speeds on CTRL and the numeric keypad: the console has fast forward, and shows it.
   ['speed', 'enabled'],
 ];
@@ -121,15 +124,39 @@ export const HIGHLIGHTING_FILE = 'mods/sfall-mods.ini';
  */
 export const HIGHLIGHT_KEY = 42;
 
+/** sfall's settings, which Fallout's engine follows as far as it can (engines/fallout1/patches). */
+export const SFALL_FILE = 'ddraw.ini';
+
 /**
- * Whether a mod's sfall settings (ddraw.ini) have Fallout's engine light up
- * what lies on the ground at the console's key: Fallout Fixt's do. (Fallout
+ * Whether sfall settings (ddraw.ini) have Fallout's engine light up what lies
+ * on the ground at the console's key: Fallout Fixt's do as they come. (Fallout
  * 2's engine does it with a script of its own, at any game.)
  */
 export function sfallLightsAtKey(ddraw: string | undefined): boolean {
   const key = ddraw === undefined ? undefined : Ini.parse(ddraw).get('Input', 'ToggleItemHighlightsKey');
   // A DirectInput scan code, decimal or hexadecimal, as sfall reads it.
   return key !== undefined && Number(key) === HIGHLIGHT_KEY;
+}
+
+/**
+ * Fallout's sfall settings with the console's key in them, and containers and
+ * bodies lit up like the rest (see HIGHLIGHTING). What a mod's own file says
+ * besides stands. Fallout itself has no such file, and is not to play by any
+ * of sfall's rules for having got one: those the engine takes to be switched
+ * on where a file leaves them out are switched off by name. Null when the
+ * game's own file has the key already.
+ */
+export function withSfallLights(ddraw: string | undefined): string | null {
+  if (sfallLightsAtKey(ddraw)) return null;
+  const ini = Ini.parse(ddraw ?? '');
+  if (ddraw === undefined) {
+    ini.set('Misc', 'DialogueFix', 0);
+    ini.set('Misc', 'BonusHtHDamageFix', 0);
+    ini.set('Input', 'MiddleMouse', 0);
+  }
+  ini.set('Input', 'ToggleItemHighlightsKey', HIGHLIGHT_KEY);
+  ini.set('Input', 'TurnHighlightContainers', 1);
+  return ini.toString();
 }
 
 /**
@@ -218,6 +245,11 @@ export function wantsEngineData(game: GameId, improvements: boolean): boolean {
   return when === 'always' || (when === 'improved' && improvements);
 }
 
+/** Whether the console has a game light up what lies on the ground at its key: a script of the engine's own does it in Fallout 2, sfall's settings in Fallout. */
+export function wantsLights(game: GameId, improvements: boolean): boolean {
+  return gameDef(game).engine.id === 'fo1' ? improvements : wantsEngineData(game, improvements);
+}
+
 const backslashes = (path: string): string => path.replace(/\//g, '\\');
 
 /** The folders of a mounted game that hold music, in the order the game looks in them, as the settings file wants them. */
@@ -248,6 +280,8 @@ export interface ConfigInputs {
   improvements?: boolean;
   /** The settings the game brought for the engine's own scripts, if it brought any. */
   installMods?: string;
+  /** The game's sfall settings (ddraw.ini), if it has any. */
+  sfall?: string;
   /** The settings file the engine reads, where the game's sfall settings name another than its own (see settingsFileOf). */
   configFile?: string;
   /** The settings the game brought for the high resolution patch (f2_res.ini), if it brought any. */
@@ -308,6 +342,26 @@ export function namedArchives(mounted: Mounted, installConfig: string | undefine
   return { patches, art };
 }
 
+/** The language a copy came in: what its settings file says, or what its archive was found to hold. */
+function languageOfCopy(manifest: Manifest | undefined): string | undefined {
+  return Ini.parse(manifest?.installConfig ?? '').get('system', 'language')?.trim().toLowerCase() || manifest?.language;
+}
+
+/**
+ * The language a game is played in: the folder of text/ its engine looks in,
+ * and the one the console reads its words from. A translation in the load
+ * order decides it (one of Fallout Et Tu's, switched on under Components; one
+ * of the Restoration Project's, laid over it as an add-on), as whoever
+ * installs one on a desktop changes the settings file with it. Undefined
+ * where nothing says.
+ */
+export function languageOf(mounted: Mounted, manifest: Manifest, base: Manifest | undefined, modsOrder: string | undefined): string | undefined {
+  // (The Restoration Project's load order names every translation there is of it, also those that are not there.)
+  const there = openedMods(mounted, modsOrder).filter((part) => mountedArchive(`mods/${part}`, mounted));
+  const translations = there.map(languageNamed).filter((language) => language !== undefined);
+  return translations.at(-1) ?? languageOfCopy(manifest) ?? (mounted.mod?.layout === 'over' ? languageOfCopy(base) : undefined);
+}
+
 /** Settings files to place in the game folder, by name. */
 export function buildConfigFiles({
   game,
@@ -318,6 +372,7 @@ export function buildConfigFiles({
   skipIntro,
   improvements = false,
   installMods,
+  sfall,
   configFile,
   highRes,
   addons = [],
@@ -339,7 +394,10 @@ export function buildConfigFiles({
   ini.set('system', 'critter_dat', 'critter.dat');
   ini.set('system', 'master_patches', 'data');
   ini.set('system', 'critter_patches', 'data');
-  ini.setDefault('system', 'language', 'english');
+  // Neither game has a choice of language: it goes with the copy, also when another is loaded in its place.
+  const language = languageOf(mounted, manifest, base, modsOrder);
+  if (language) ini.set('system', 'language', language);
+  else ini.setDefault('system', 'language', ENGLISH);
   ini.set('sound', 'music_path1', music[0] ?? fallback);
   ini.set('sound', 'music_path2', music[1] ?? music[0] ?? fallback);
 
@@ -406,5 +464,6 @@ export function buildConfigFiles({
   resolution.set('MAIN', 'SCR_HEIGHT', screen.height);
   resolution.set('MAIN', 'WINDOWED', 1);
   resolution.set('MAIN', 'SCALE_2X', 0);
-  return { [settingsFile]: ini.toString(), 'f1_res.ini': resolution.toString() };
+  const lights = wantsLights(game, improvements) ? withSfallLights(sfall) : null;
+  return { [settingsFile]: ini.toString(), 'f1_res.ini': resolution.toString(), ...(lights === null ? {} : { [SFALL_FILE]: lights }) };
 }

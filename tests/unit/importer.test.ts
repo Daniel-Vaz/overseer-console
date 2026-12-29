@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ImportError, detectDatFormat, planImport, type SourceFile } from '../../src/lib/storage/importer';
+import { ascii, dat1 as archive1, dat2 as archive2 } from '../archives';
 
 /** A Fallout 2 archive: the last four bytes hold the size of the whole file. */
 function dat2(size = 64): File {
@@ -87,6 +88,21 @@ describe('planImport', () => {
     expect(plan.game).toBe('fo1');
     expect(plan.datFormat).toBe('dat1');
     expect(plan.hasMusic).toBe(true);
+  });
+
+  it('finds the language in the archive when the settings file was not picked', async () => {
+    const words = { data: ascii('{101}{}{x}'), packed: false };
+    const picked = (files: Record<string, { data: Uint8Array; packed: boolean }>) => [
+      source('master.dat', new File([archive2(files)], 'master.dat')),
+      source('critter.dat', dat2()),
+      source('patch000.dat', dat2()),
+    ];
+    expect((await planImport(picked({ 'text\\french\\game\\perk.msg': words }))).language).toBe('french');
+    expect((await planImport(picked({ 'text\\french\\game\\perk.msg': words, 'text\\english\\game\\perk.msg': words }))).language).toBe('english');
+    expect((await planImport(picked({ 'color.pal': words }))).language).toBeUndefined();
+    // The first game's archives are laid out otherwise.
+    const first = new File([archive1({ 'TEXT\\SPANISH\\GAME': { 'PERK.MSG': { data: words.data, mode: 0x20 } } })], 'MASTER.DAT');
+    expect((await planImport([source('MASTER.DAT', first), source('CRITTER.DAT', dat1())])).language).toBe('spanish');
   });
 
   it('prefers the requested game when a selection holds both', async () => {

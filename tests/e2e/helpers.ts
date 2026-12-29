@@ -328,13 +328,17 @@ function proto(pid: number): Uint8Array {
  * A Fallout 2 folder whose MASTER.DAT holds what the save editor reads: the
  * words of the character screen, items with their prototypes and pictures,
  * the character screen's cards. Everything made up.
+ *
+ * `language` makes it a copy sold in another country: its words in a folder
+ * of that name, none in English, and Sneak called by a name of its own.
  */
-export async function fakeFallout2ForEditor(): Promise<string> {
+export async function fakeFallout2ForEditor(language = 'english'): Promise<string> {
   const root = await fakeFallout2Folder(true);
+  const sneak = language === 'english' ? 'Sneak' : 'Sigilo español';
   const msg = (entries: [number, string][]) => ascii(entries.map(([number, text]) => `{${number}}{}{${text}}`).join('\r\n'));
   const run = (first: number, names: string[]) => names.map((name, index): [number, string] => [first + index, name]);
   const perks = Array.from({ length: 119 }, (_, i) => ({ 12: 'Toughness', 51: 'Tag!', 18: 'Educated' })[i] ?? `Perk Number ${i}`);
-  const skills = ['Small Guns', 'Big Guns', 'Energy Weapons', 'Unarmed', 'Melee Weapons', 'Throwing', 'First Aid', 'Doctor', 'Sneak', 'Lockpick', 'Steal', 'Traps', 'Science', 'Repair', 'Speech', 'Barter', 'Gambling', 'Outdoorsman'];
+  const skills = ['Small Guns', 'Big Guns', 'Energy Weapons', 'Unarmed', 'Melee Weapons', 'Throwing', 'First Aid', 'Doctor', sneak, 'Lockpick', 'Steal', 'Traps', 'Science', 'Repair', 'Speech', 'Barter', 'Gambling', 'Outdoorsman'];
   const traits = ['Fast Metabolism', 'Bruiser', 'Small Frame', 'One Hander', 'Finesse', 'Kamikaze', 'Heavy Handed', 'Fast Shot', 'Bloody Mess', 'Jinxed', 'Good Natured', 'Chem Reliant', 'Chem Resistant', 'Sex Appeal', 'Skilled', 'Gifted'];
   const stats = ['Strength', 'Perception', 'Endurance', 'Charisma', 'Intelligence', 'Agility', 'Luck', 'Maximum Hit Points', 'Maximum Action Points', 'Armor Class', 'Unarmed Damage', 'Melee Damage', 'Carry Weight', 'Sequence', 'Healing Rate', 'Critical Chance', 'Better Criticals'];
   const files: Record<string, { data: Uint8Array; packed: boolean }> = {
@@ -389,8 +393,86 @@ export async function fakeFallout2ForEditor(): Promise<string> {
     'art\\inven\\other.frm': { data: frm(18, 22), packed: true },
   };
   for (let pid = 1; pid <= 46; pid++) files[`proto\\items\\${String(pid).padStart(8, '0')}.pro`] = { data: proto(pid), packed: pid % 2 === 0 };
-  writeFileSync(join(root, 'master.dat'), Buffer.from(await dat2(files).arrayBuffer()));
+  const named = Object.fromEntries(Object.entries(files).map(([path, file]) => [path.replace('text\\english\\', `text\\${language}\\`), file]));
+  writeFileSync(join(root, 'master.dat'), Buffer.from(await dat2(named).arrayBuffer()));
+  writeFileSync(join(root, 'fallout2.cfg'), `[system]\r\nlanguage=${language}\r\n`);
   return root;
+}
+
+// ---------------------------------------------------------------------
+// A game controller
+// ---------------------------------------------------------------------
+
+/** The buttons of the standard layout, called as in src/lib/pad.ts. */
+const PAD_BUTTONS = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt', 'view', 'menu', 'ls', 'rs', 'up', 'down', 'left', 'right'] as const;
+type PadButton = (typeof PAD_BUTTONS)[number];
+
+export interface FakePad {
+  /** Presses a button and lets it go, `ms` later. */
+  press(button: PadButton, ms?: number): Promise<void>;
+  hold(button: PadButton): Promise<void>;
+  letGo(button: PadButton): Promise<void>;
+  /** Pushes a stick, from -1 to 1 each way, and leaves it there. */
+  stick(which: 'left' | 'right', x: number, y: number): Promise<void>;
+}
+
+/**
+ * Plugs a made-up controller in, for every page from here on. `counts`:
+ * whether the browser takes a button of it for the player's hand, as Chrome
+ * and Edge do, and lets the page make a sound for it. Real keys and clicks
+ * always count.
+ */
+export async function plugPad(page: Page, { id = 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)', counts = true } = {}): Promise<FakePad> {
+  await page.addInitScript(
+    ([name, asHand, size]) => {
+      const buttons = Array.from({ length: size }, () => ({ pressed: false, touched: false, value: 0 }));
+      const pad = { id: name, index: 0, connected: true, mapping: 'standard', timestamp: 0, buttons, axes: [0, 0, 0, 0] };
+      let hand = false;
+      for (const type of ['keydown', 'pointerdown']) window.addEventListener(type, (event) => (hand ||= event.isTrusted), true);
+      const known = (what: string, value: PropertyDescriptor) => Object.defineProperty(navigator, what, { configurable: true, ...value });
+      known('getGamepads', {
+        value: () => {
+          hand ||= asHand && buttons.some((button) => button.pressed);
+          return [pad, null, null, null];
+        },
+      });
+      known('userActivation', { get: () => ({ hasBeenActive: hand, isActive: hand }) });
+      known('getAutoplayPolicy', { value: () => (hand ? 'allowed' : 'disallowed') });
+      Object.assign(window, { fakePad: pad });
+    },
+    [id, counts, PAD_BUTTONS.length] as const,
+  );
+
+  interface Change {
+    button?: readonly [index: number, value: number];
+    stick?: readonly [first: number, x: number, y: number];
+    /** Milliseconds until the next one. */
+    ms?: number;
+  }
+  const change = (...changes: Change[]) =>
+    page
+      .evaluate(async (all) => {
+        const { fakePad } = window as unknown as { fakePad: { buttons: { pressed: boolean; value: number }[]; axes: number[] } };
+        for (const { button, stick, ms } of all) {
+          if (button) fakePad.buttons[button[0]] = { pressed: button[1] > 0, value: button[1] };
+          if (stick) fakePad.axes.splice(stick[0], 2, stick[1], stick[2]);
+          // The page looks at it once a frame, ahead of this, having asked for the frame first. Not a frame more: a slow
+          // one makes a press long enough to repeat.
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+          if (ms) await new Promise((resolve) => setTimeout(resolve, ms));
+        }
+      }, changes)
+      .catch((error: Error) => {
+        // The button led to another page, which has a controller of its own.
+        if (!/navigat|context|closed/i.test(error.message)) throw error;
+      });
+  const at = (button: PadButton, value: number): Change => ({ button: [PAD_BUTTONS.indexOf(button), value] });
+  return {
+    hold: (button) => change(at(button, 1)),
+    letGo: (button) => change(at(button, 0)),
+    press: (button, ms) => change({ ...at(button, 1), ms }, at(button, 0)),
+    stick: (which, x, y) => change({ stick: [which === 'left' ? 0 : 2, x, y] }),
+  };
 }
 
 // ---------------------------------------------------------------------
@@ -454,6 +536,34 @@ export async function fingerprint(page: Page): Promise<number[]> {
     for (let i = 0; i < pixels.length; i += 4) cells.push((pixels[i]! + pixels[i + 1]! + pixels[i + 2]!) / 3);
     return cells;
   }, png.toString('base64'));
+}
+
+/** The yellow around a thing dropped on the ground, in both games, while such things are lit up. */
+export const ITEM_YELLOW = [228, 216, 12] as const;
+
+/**
+ * How many pixels of the map are of exactly one colour, the bar at the bottom
+ * left out: for lines too thin to change a fingerprint. `picture`: one of the
+ * canvas taken already.
+ */
+export async function pixelsOf(page: Page, colour: readonly [r: number, g: number, b: number], picture?: Buffer): Promise<number> {
+  const png = picture ?? (await page.locator('#canvas').screenshot());
+  return page.evaluate(
+    async ([base64, [r, g, b]]) => {
+      const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+      const canvas = document.createElement('canvas');
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      const context = canvas.getContext('2d')!;
+      context.drawImage(bitmap, 0, 0);
+      const pixels = context.getImageData(0, 0, bitmap.width, Math.floor((bitmap.height * 380) / 480)).data;
+      let count = 0;
+      for (let i = 0; i < pixels.length; i += 4) if (pixels[i] === r && pixels[i + 1] === g && pixels[i + 2] === b) count++;
+      return count;
+    },
+    [png.toString('base64'), colour] as const,
+  );
 }
 
 /** Mean difference in brightness between two fingerprints, 0 to 255. */

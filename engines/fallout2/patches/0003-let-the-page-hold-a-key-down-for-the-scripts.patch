@@ -9,7 +9,7 @@ keyboard handling never sees that key, so nothing else typed turns into
 its shifted self while it is down.
 ---
 diff --git a/src/input.cc b/src/input.cc
-index 0cc3038..d198108 100644
+index 48b4deb..86b917f 100644
 --- a/src/input.cc
 +++ b/src/input.cc
 @@ -1096,6 +1096,8 @@ void _GNW95_process_message()

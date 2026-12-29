@@ -12,6 +12,7 @@
   import { ago } from '../format';
   import { launchGame } from '../launch';
   import { consoleState as sys } from '../state.svelte';
+  import { syncState } from '../sync';
   import type { MenuItem } from '../types';
 
   let { go }: { go: (path: string) => void } = $props();
@@ -27,6 +28,9 @@
   const totalSaves = $derived(sys.games.reduce((sum, game) => sum + (sys.saves[game] ?? 0), 0));
   // Saves that have never left this browser are worth a word: a browser short of room may clear them.
   const unexported = $derived(sys.unexported);
+  // Slots saved here and on another device: which of the two they keep is for the player to say.
+  const undecided = $derived(sys.games.filter((game) => sys.asksOf(game).length));
+  const sync = $derived(syncState());
   // The game whose saves went out longest ago speaks for all of them.
   const exportedAt = $derived(Math.min(...sys.games.filter((game) => sys.saves[game]).map((game) => sys.exported[game]?.at ?? 0)));
   const ICONS = { fo1: 'holodisk-01', fo2: 'holodisk-02' } as const;
@@ -68,7 +72,7 @@
             state: `SLOT ${String(resume.save.slot).padStart(2, '0')}, ${ago(resume.save.savedAt)}`,
             note: `Straight into your latest save: "${resume.save.description || 'no description'}", ${resume.save.character}${resume.save.level ? ` (level ${resume.save.level})` : ''}, ${whereabouts(sys.places[resume.game], resume.save)}, ${resume.save.gameDate}.`,
             icon: 'resume',
-            action: () => void launchGame(resume.game, resume.save.slot),
+            action: () => void launchGame(resume.game, { slot: resume.save.slot, latest: true }),
           } satisfies MenuItem,
         ]
       : []),
@@ -126,11 +130,13 @@
     {
       key: '4',
       label: 'Save archives',
-      state: totalSaves ? `${totalSaves} ${totalSaves === 1 ? 'SAVE' : 'SAVES'}${unexported.length ? ', NEVER EXPORTED' : ''}` : 'EMPTY',
-      tone: unexported.length ? 'amber' : undefined,
-      note: unexported.length
-        ? `Back up, restore or delete saved games. Those of ${unexported.map((game) => gameDef(game).title).join(' and ')} have never been exported: they are only in this browser's storage, which the browser may clear.`
-        : 'Back up, restore or delete saved games.',
+      state: totalSaves ? `${totalSaves} ${totalSaves === 1 ? 'SAVE' : 'SAVES'}${sys.choices ? `, ${sys.choices} TO CHOOSE` : unexported.length ? ', NEVER EXPORTED' : ''}` : 'EMPTY',
+      tone: unexported.length || sys.choices ? 'amber' : undefined,
+      note: sys.choices
+        ? `Back up, restore or delete saved games. ${sys.choices === 1 ? 'A slot' : `${sys.choices} slots`} of ${undecided.map((game) => gameDef(game).title).join(' and ')} ${sys.choices === 1 ? 'was' : 'were'} saved here and on another device: choose there which save to keep.`
+        : unexported.length
+          ? `Back up, restore or delete saved games. Those of ${unexported.map((game) => gameDef(game).title).join(' and ')} have never been exported: they are only in this browser's storage, which the browser may clear.`
+          : 'Back up, restore or delete saved games.',
       icon: 'save',
       action: () => go('saves'),
     },
@@ -184,11 +190,17 @@
 <div class="columns">
   <div>
     <Menu {items} label="Main directory" bind:selected />
-    <p class="gap dim">
-      {sys.cloud.linked
-        ? `GAME FILES AND SAVES STAY ON THIS DEVICE. ONLY WHAT YOU UPLOAD GOES TO YOUR OWN ${sys.cloud.name.toUpperCase()}.`
-        : 'NOTHING IS UPLOADED. GAME FILES AND SAVES STAY ON THIS DEVICE.'}
-    </p>
+    {#if sync && !sys.cloud.linked}
+      <p class="gap amber">YOUR CLOUD HAS ENDED THE LINK, SO SAVES ARE NO LONGER SYNCED. LINK IT AGAIN IN TERMINAL SETTINGS.</p>
+    {:else}
+      <p class="gap dim">
+        {!sys.cloud.linked
+          ? 'NOTHING IS UPLOADED. GAME FILES AND SAVES STAY ON THIS DEVICE.'
+          : sync
+            ? `SAVES ARE KEPT IN SYNC WITH YOUR OWN ${sys.cloud.name.toUpperCase()}. GAME FILES STAY ON THIS DEVICE.`
+            : `GAME FILES AND SAVES STAY ON THIS DEVICE. ONLY WHAT YOU UPLOAD GOES TO YOUR OWN ${sys.cloud.name.toUpperCase()}.`}
+      </p>
+    {/if}
   </div>
 
   <aside class="board gap" aria-label="Status board">
@@ -211,6 +223,10 @@
       {#if totalSaves}
         <dt>Exported</dt>
         <dd class:amber={unexported.length > 0}>{unexported.length ? 'NEVER' : ago(exportedAt)}</dd>
+      {/if}
+      {#if sync}
+        <dt>Cloud</dt>
+        <dd class:amber={sync.tone === 'amber'}>{sync.word}</dd>
       {/if}
       <dt>Storage</dt>
       <dd>{sys.storage ? formatBytes(sys.storage.usage) : '...'}</dd>

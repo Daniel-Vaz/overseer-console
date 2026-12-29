@@ -85,7 +85,7 @@ Epic). No game data is hosted or distributed here, and nothing is uploaded.
       Every save shows its screenshot and character sheet, read from the save file itself. Autosave on every new map
       and every ten minutes, quick save on <code>F6</code>, earlier versions of every slot to roll back to, erased saves kept
       for a week, zip export, and an optional link to your own <a href="docs/cloud-storage.md">cloud storage</a>
-      to carry saves, games and mods between devices.
+      that keeps saves in sync between devices and carries games and mods to them.
     </td>
   </tr>
   <tr>
@@ -111,7 +111,8 @@ Epic). No game data is hosted or distributed here, and nothing is uploaded.
       <h3>Made for touch screens too</h3>
       Tap, drag, hold and two-finger gestures stand in for the mouse. One-tap buttons open the inventory, map,
       character screen and Pip-Boy, end a turn, quick save and fast forward, and up to four more press keys of your
-      choosing. A keyboard appears when the game asks for text.
+      choosing. A keyboard appears when the game asks for text. A <a href="docs/features.md#controllers">game
+      controller</a> plays the games as well, and works the whole console.
     </td>
     <td width="55%"><img src="docs/images/touch.webp" alt="Fallout 2 on a phone held sideways, with the touch deck's buttons on both sides of the picture"></td>
   </tr>
@@ -120,8 +121,8 @@ Epic). No game data is hosted or distributed here, and nothing is uploaded.
     <td>
       <h3>Your picture, game by game</h3>
       The original 640 x 480, widened to your window, or high resolution. Fast forward with <code>F8</code> for the
-      long walks and the turns of a dozen rats. Fallout 2's engine improvements can be switched on, or off for the
-      original game.
+      long walks and the turns of a dozen rats. What the engines add, such as <code>Shift</code> lighting up what lies
+      on the ground, can be switched off for the original games.
     </td>
   </tr>
 </table>

@@ -37,7 +37,7 @@ index 5a987a7..3f3d072 100644
      }
  
 diff --git a/src/combat.cc b/src/combat.cc
-index c1c5346..40a2589 100644
+index a04ccc1..2088a22 100644
 --- a/src/combat.cc
 +++ b/src/combat.cc
 @@ -4958,7 +4958,8 @@ static void attackComputeDamage(Attack* attack, int numRounds, int baseDamageMul
@@ -445,7 +445,7 @@ index f25848c..6d22a95 100644
  
  #endif /* FALLOUT_SFALL_STAT_MODS_H_ */
 diff --git a/src/worldmap.cc b/src/worldmap.cc
-index 43f3e24..001ffef 100644
+index 9aaabf8..a04fd06 100644
 --- a/src/worldmap.cc
 +++ b/src/worldmap.cc
 @@ -1674,6 +1674,19 @@ static void wmUpdateViewportBounds()

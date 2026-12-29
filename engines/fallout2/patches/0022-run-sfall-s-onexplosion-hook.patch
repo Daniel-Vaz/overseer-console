@@ -16,7 +16,7 @@ index 6fdf923..7be7049 100644
      for (int index = 0; index < attack->extrasLength; index++) {
          Object* critter = attack->extras[index];
 diff --git a/src/combat.cc b/src/combat.cc
-index 1ec6681..08e47e3 100644
+index e2b79a2..4e354bf 100644
 --- a/src/combat.cc
 +++ b/src/combat.cc
 @@ -4316,7 +4316,7 @@ static int attackCompute(Attack* attack)
@@ -55,7 +55,7 @@ index 1ac9935..396ed74 100644
  int _determine_to_hit_no_range(Object* attacker, Object* defender, HitLocation hitLocation, HitMode hitMode, unsigned char* a5);
  int _determine_to_hit_from_tile(Object* attacker, int tile, Object* defender, HitLocation hitLocation, HitMode hitMode);
 diff --git a/src/combat_ai.cc b/src/combat_ai.cc
-index eee9eed..8c5c8e7 100644
+index 9376640..00b5255 100644
 --- a/src/combat_ai.cc
 +++ b/src/combat_ai.cc
 @@ -2019,7 +2019,7 @@ static Object* _ai_best_weapon(Object* attacker, Object* weapon1, Object* weapon

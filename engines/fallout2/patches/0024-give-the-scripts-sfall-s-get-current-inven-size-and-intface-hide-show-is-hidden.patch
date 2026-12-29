@@ -3,7 +3,7 @@ Give the scripts sfall's get_current_inven_size and intface_hide/show/is_hidden
 Inventory Filter counts a container's room with get_current_inven_size, and sfall's own gl_sfall-mods hides and shows the interface bar. Each called a metarule the engine did not have, which gave 0 and did nothing.
 ---
 diff --git a/src/interface.cc b/src/interface.cc
-index b693824..6f97cf9 100644
+index bbb33ef..0a67a79 100644
 --- a/src/interface.cc
 +++ b/src/interface.cc
 @@ -868,6 +868,12 @@ void interfaceBarHide()

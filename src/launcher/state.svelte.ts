@@ -9,10 +9,13 @@ import { fetchIntoCloud } from '../lib/mods/install';
 import { isZip, type ModRelease, type ZipRelease } from '../lib/mods/releases';
 import type { CloudFile, CloudId } from '../lib/cloud/provider';
 import { runPut, type PutPlan, type PutProgress } from '../lib/cloud/put';
+import type { SlotStanding } from '../lib/cloud/saves';
+import { syncGames } from '../lib/cloud/sync';
 import { gameFacts, type Places } from '../lib/gamefacts';
 import { gameDef, gameIds, isBaseGame, isGameId, registerMod, type BaseGameId, type GameId } from '../lib/games';
 import { syncAddons, syncMods } from '../lib/mods/sync';
-import { briefSaves, latestOf, type LatestSave } from '../lib/saves';
+import type { PadMaker } from '../lib/pad';
+import { briefSaves, latestOf, saveLanguage, type LatestSave, type SaveBrief } from '../lib/saves';
 import { deckGame, loadSettings, loadSquashed, pictureOf, saveSettings, saveSquashed, type Picture, type Settings } from '../lib/settings';
 import {
   ImportError,
@@ -140,6 +143,45 @@ function cloudStatus(): CloudStatus {
   return { linked: cloud !== null, id: cloud?.id ?? null, name: cloud?.name ?? '', account: cloud?.link()?.account.name ?? '' };
 }
 
+/** How it goes with the saves the console keeps in sync with the cloud by itself. */
+export interface SyncStatus {
+  /** What it is doing right now ("FETCHING SLOT 03 OF FALLOUT 2"), or null. */
+  busy: string | null;
+  /** When the last look at the cloud ended well, and what moved then. */
+  at: number | null;
+  sent: number;
+  fetched: number;
+  /** Why the last one did not end well. */
+  error: string | null;
+  /** Slots saved both here and on another device, by game: the player is to choose. */
+  asks: Record<GameId, SlotStanding[]>;
+  /** What was wrong with zips in the cloud that are no saves, by game. */
+  problems: Record<GameId, string[]>;
+  /** Counts the saves that have come in: a list of saves is out of date once it changes. */
+  arrivals: number;
+}
+
+const NOT_SYNCED: SyncStatus = { busy: null, at: null, sent: 0, fetched: 0, error: null, asks: {}, problems: {}, arrivals: 0 };
+
+/**
+ * For this long after a look at the cloud a game starts at once. After that
+ * the cloud is looked at again first: another device may have saved since.
+ */
+const LOOK_GOOD_FOR_MS = 60_000;
+
+/** A game is not kept waiting for the cloud any longer than this. */
+const LAUNCH_PATIENCE_MS = 15_000;
+
+/** A game about to be started, held up by the cloud. */
+export interface PendingLaunch {
+  game: GameId;
+  slot?: number;
+  /** A later save came in: to be started with instead. Not there while the console still waits. */
+  newer?: SaveBrief;
+  /** Goes on with `slot` (the main menu without one), or with null stays here. */
+  decide(choice: { slot?: number } | null): void;
+}
+
 /** A game or a mod on its way from this device to the player's cloud. */
 export interface PutJob {
   /** stopped: the player called it off. */
@@ -183,6 +225,10 @@ class ConsoleState {
   storage = $state<StorageStatus | null>(null);
   /** Whether this browser is linked to the player's Dropbox or Google Drive, and to whose. */
   cloud = $state<CloudStatus>(cloudStatus());
+  /** The saves kept in sync with it, where the player has switched that on. */
+  sync = $state<SyncStatus>({ ...NOT_SYNCED });
+  /** The game that waits for the cloud before it starts. */
+  launch = $state.raw<PendingLaunch | null>(null);
   job = $state<ImportJob>({ ...IDLE });
   /**
    * The Van Buren tech demo's files here, and whether they are the archive.org release's own. undefined: not
@@ -210,9 +256,14 @@ class ConsoleState {
   /** Whether the menu on the screen explains its entries at all. The line is kept for one that does, also while it has nothing to say. */
   noted = $state(false);
   private noteOwner: object | null = null;
+  /** Something the player should know now, on the same line for a few seconds. */
+  notice = $state('');
+  private noticeTimer = 0;
   /** What the nameplate on the housing says for a moment, in place of the console's name. */
   plate = $state('');
   private plateTimer = 0;
+  /** Whose game controller the player uses, or null while it is keys, a mouse or the screen. */
+  pad = $state<PadMaker | null>(null);
   private squashed = loadSquashed();
   /** Stops the import that is running. */
   private stopper: AbortController | null = null;
@@ -221,6 +272,11 @@ class ConsoleState {
   /** Stops loading the tech demo. */
   private demoStopper: AbortController | null = null;
   private wake: WakeLock | null = null;
+  /** The look at the cloud that is under way, and whether another is wanted after it. */
+  private round: Promise<void> | null = null;
+  private roundAgain = false;
+  /** When the cloud was last looked at, however that ended. */
+  private triedAt = 0;
 
   /** False when the browser cannot keep game data (old browser, private window). */
   supported = $state(storageSupported());
@@ -229,9 +285,15 @@ class ConsoleState {
     setSoundEnabled(this.settings.sound);
     // The browser lets go of the screen when the page is hidden; ask again once it is back.
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) this.wake = null;
-      else if (this.working) void this.stayAwake();
+      if (document.hidden) {
+        this.wake = null;
+        return;
+      }
+      if (this.working) void this.stayAwake();
+      // Back at this device, perhaps from playing on another.
+      if (this.syncing && Date.now() - this.triedAt > LOOK_GOOD_FOR_MS) void this.refresh().then(() => this.syncSaves());
     });
+    window.addEventListener('online', () => this.sync.error !== null && void this.syncSaves());
   }
 
   /** A copy into storage is under way. */
@@ -307,6 +369,13 @@ class ConsoleState {
     this.noted = any;
   }
 
+  /** Says something on the line under the screen, whatever is on the screen. */
+  notify(text: string): void {
+    this.notice = text;
+    clearTimeout(this.noticeTimer);
+    this.noticeTimer = window.setTimeout(() => (this.notice = ''), 8000);
+  }
+
   /** Has the nameplate on the housing say something, briefly. */
   remark(text: string): void {
     this.plate = text;
@@ -325,6 +394,151 @@ class ConsoleState {
   refreshCloud(): void {
     this.cloud = cloudStatus();
     this.exported = Object.fromEntries(this.games.map((game) => [game, lastExport(game)])) as Record<GameId, ExportMark | null>;
+  }
+
+  // -------------------------------------------------------------------
+  // Saves kept in sync with the cloud
+  // -------------------------------------------------------------------
+
+  /** The console keeps the saves in sync with the linked cloud by itself. */
+  get syncing(): boolean {
+    return this.settings.cloudSync && this.cloud.linked;
+  }
+
+  /** The slots of a game that were saved both here and on another device. */
+  asksOf(game: GameId): SlotStanding[] {
+    return this.syncing ? (this.sync.asks[game] ?? []) : [];
+  }
+
+  /** Nothing is left to choose for a slot. Known at once, though the cloud is looked at again only later. */
+  settled(game: GameId, slot: number): void {
+    this.sync.asks = { ...this.sync.asks, [game]: this.asksOf(game).filter((item) => item.slot !== slot) };
+  }
+
+  /** How many slots there are to choose for, over all games. */
+  get choices(): number {
+    return this.games.reduce((sum, game) => sum + this.asksOf(game).length, 0);
+  }
+
+  setCloudSync(on: boolean): void {
+    this.update({ cloudSync: on });
+    this.cloudChanged();
+  }
+
+  /** Linked, unlinked, or told to keep the saves elsewhere: what was known of the cloud's saves no longer holds. */
+  cloudChanged(): void {
+    this.sync = { ...NOT_SYNCED, arrivals: this.sync.arrivals };
+    this.refreshCloud();
+    void this.syncSaves();
+  }
+
+  /**
+   * Brings the saves here and in the cloud up to date, where the player
+   * wants that done by itself. Asked for while it is under way, it is done
+   * once more: something has changed since it began.
+   */
+  syncSaves(): Promise<void> {
+    if (!this.syncing || !this.supported) return Promise.resolve();
+    if (this.round) {
+      this.roundAgain = true;
+      return this.round;
+    }
+    this.round = (async () => {
+      do {
+        this.roundAgain = false;
+        await this.syncOnce();
+      } while (this.roundAgain && this.syncing);
+    })().finally(() => (this.round = null));
+    return this.round;
+  }
+
+  private async syncOnce(): Promise<void> {
+    const cloud = activeCloud();
+    if (!cloud) return;
+    if (!navigator.onLine) {
+      this.sync.error = `There is no connection. Your saves go to ${cloud.name} once there is.`;
+      return;
+    }
+    this.triedAt = Date.now();
+    this.sync.busy = `CONTACTING ${cloud.name.toUpperCase()}`;
+    const playing = async () => {
+      const held = (await navigator.locks?.query().catch(() => null))?.held ?? [];
+      return new Set(held.map((lock) => /^overseer-console:play:(.+)$/.exec(lock.name ?? '')?.[1]));
+    };
+    const changed = new Set<GameId>();
+    try {
+      // A game being played in another tab sends its saves itself, and none may change under it.
+      const busy = await playing();
+      const games = this.games.filter((game) => (this.installs[game] || this.saves[game]) && !busy.has(game));
+      const results = await syncGames(
+        games,
+        {
+          moving: (move, game, slot, nth, of) => {
+            this.sync.busy = `${move === 'send' ? 'SENDING' : 'FETCHING'} SLOT ${String(slot).padStart(2, '0')} OF ${gameDef(game).title.toUpperCase()}${of > 1 ? ` (${nth} OF ${of})` : ''}`;
+          },
+          arrived: (game) => changed.add(game),
+          running: async (game) => (await playing()).has(game),
+        },
+        cloud,
+      );
+      // Games left out this time keep what was known of them.
+      const asks = { ...this.sync.asks };
+      const problems = { ...this.sync.problems };
+      let sent = 0;
+      let fetched = 0;
+      for (const [game, result] of results) {
+        asks[game] = result.asks;
+        problems[game] = result.problems;
+        sent += result.sent.length;
+        fetched += result.fetched.length;
+        if (result.complete && (this.saves[game] || result.fetched.length)) this.markExported(game, cloud.id);
+      }
+      this.sync = { ...this.sync, at: Date.now(), sent, fetched, error: null, asks, problems };
+    } catch (err) {
+      // What a dead line is called differs from browser to browser; the clouds' own words are the console's.
+      const known = err instanceof CloudError || err instanceof LinkError;
+      if (!known) console.error('[sync]', err);
+      this.sync.error = known ? err.message : `The saves were not synced: ${err instanceof Error ? err.message : String(err)}`;
+      // A link the cloud has cancelled is forgotten on the spot.
+      this.refreshCloud();
+    }
+    this.sync.busy = null;
+    // Also what came in before a failure is in place.
+    await Promise.all([...changed].map((game) => this.lookAtSaves(game).catch(() => undefined)));
+    if (changed.size) this.sync.arrivals++;
+  }
+
+  /**
+   * Before a game starts, the cloud is looked at, unless that was a moment
+   * ago: another device may have saved it since. What to start with, or null
+   * to stay here. `latest`: the slot was offered as the latest save there
+   * is, so a later one takes its place, once the player has seen it.
+   */
+  async beforeLaunch(game: GameId, slot: number | undefined, latest: boolean): Promise<{ slot?: number } | null> {
+    const asked = { slot };
+    if (!this.syncing || this.launch || !navigator.onLine || (!this.round && Date.now() - this.triedAt < LOOK_GOOD_FOR_MS)) return asked;
+    const before = slot === undefined ? undefined : (await briefSaves(game)).find((save) => save.slot === slot);
+    let decided: (choice: { slot?: number } | null) => void = () => undefined;
+    const decision = new Promise<{ slot?: number } | null>((resolve) => (decided = resolve));
+    // Most looks take a moment too short to say anything about.
+    const shown = setTimeout(() => (this.launch = { game, slot, decide: decided }), 300);
+    const patience = setTimeout(() => decided(asked), LAUNCH_PATIENCE_MS);
+    try {
+      const looked = await Promise.race([(this.round ?? this.syncSaves()).then(() => 'looked' as const), decision]);
+      if (looked !== 'looked') return looked;
+      if (!before) return asked;
+      const now = await briefSaves(game);
+      const newer = latest ? latestOf(game, now) : now.find((save) => save.slot === slot);
+      if (!newer || (newer.slot === before.slot && newer.savedAt === before.savedAt)) return asked;
+      clearTimeout(patience);
+      clearTimeout(shown);
+      this.launch = { game, slot, newer, decide: decided };
+      return await decision;
+    } finally {
+      clearTimeout(shown);
+      clearTimeout(patience);
+      this.launch = null;
+    }
   }
 
   /** All of a game's saves were just exported. */
@@ -387,11 +601,7 @@ class ConsoleState {
                 files: install.manifest.files.length,
               }
             : null;
-          const saves = await briefSaves(game);
-          this.saves[game] = saves.length;
-          this.latest[game] = latestOf(game, saves);
-          // Only where there is a save to describe: the names are read out of the game's archives.
-          if (saves.length) this.places = { ...this.places, [game]: (await gameFacts(game))?.places };
+          await this.lookAtSaves(game);
         } catch (err) {
           console.error(err);
           this.installs[game] = null;
@@ -400,6 +610,31 @@ class ConsoleState {
     );
     await this.refreshDemo();
     this.storage = await storageStatus().catch(() => null);
+    // A save changed here (restored, rolled back, modified) goes to the cloud as one just made does.
+    if (this.syncing && this.triedAt && this.unsent) void this.syncSaves();
+  }
+
+  /** Looks at the saves of a game in this browser. */
+  private async lookAtSaves(game: GameId): Promise<void> {
+    const saves = await briefSaves(game, await saveLanguage(game));
+    this.saves[game] = saves.length;
+    this.latest[game] = latestOf(game, saves);
+    this.savedAt.set(game, saves);
+    // Only where there is a save to describe: the names are read out of the game's archives.
+    if (saves.length) this.places = { ...this.places, [game]: (await gameFacts(game))?.places };
+  }
+
+  /** The saves of each game as they were last looked at. */
+  private readonly savedAt = new Map<GameId, SaveBrief[]>();
+
+  /** There is a save here that never went to the cloud as it now is, and is not one the player is to choose about. */
+  private get unsent(): boolean {
+    const cloud = activeCloud();
+    if (!cloud) return false;
+    return [...this.savedAt].some(([game, saves]) => {
+      const synced = cloud.loadSynced(game);
+      return saves.some(({ slot, savedAt }) => synced[slot]?.savedAt !== savedAt && !this.asksOf(game).some((item) => item.slot === slot && item.here?.savedAt === savedAt));
+    });
   }
 
   /** Looks at whether the tech demo's files are here. */
@@ -727,6 +962,8 @@ class ConsoleState {
       // A mod in the folder that was just picked can be loaded from it without a second pick.
       if (!remote && plan.also.includes('mod') && !plan.mod) this.offer = { game: 'mod', title: 'Fallout Et Tu', sources };
       await this.refresh();
+      // The cloud may hold saves of a game that is new here.
+      void this.syncSaves();
       return plan.game;
     } catch (err) {
       if (signal.aborted || wasStopped(err)) {

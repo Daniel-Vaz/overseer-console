@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { findInDat, readDatEntry, unpackDat1 } from '../../src/lib/dat';
 import { decodePalette, messageNames } from '../../src/lib/gamefacts';
+import { messages } from '../../src/lib/words';
 import { ascii, dat1, dat2 } from '../archives';
 
 const palette = Uint8Array.from({ length: 800 }, (_, i) => i % 64);
@@ -69,7 +70,7 @@ describe('game facts', () => {
   });
 
   it('reads names out of a message file, and refuses a file with gaps', () => {
-    expect(messageNames(message, 100, 3)).toEqual(['Fast Metabolism', 'Bruiser', 'Small Frame']);
-    expect(messageNames(message, 100, 4)).toEqual([]);
+    expect(messageNames(messages(message), 100, 3)).toEqual(['Fast Metabolism', 'Bruiser', 'Small Frame']);
+    expect(messageNames(messages(message), 100, 4)).toEqual([]);
   });
 });

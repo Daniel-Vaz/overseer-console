@@ -5,7 +5,7 @@ in combat. The page shows its button for it lit while that turn lasts,
 and dimmed the rest of the time.
 ---
 diff --git a/src/combat.cc b/src/combat.cc
-index 192c373..34e1eda 100644
+index 105ada4..5ddb054 100644
 --- a/src/combat.cc
 +++ b/src/combat.cc
 @@ -54,8 +54,31 @@

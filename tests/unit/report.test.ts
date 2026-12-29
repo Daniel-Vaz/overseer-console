@@ -1,5 +1,18 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ISSUE_URL_LIMIT, browserName, issueUrl, reportBody, reportFileName, reportTitle, systemName, type Report } from '../../src/lib/report';
+import {
+  ISSUE_FORM,
+  ISSUE_URL_LIMIT,
+  WHAT_LIMIT,
+  browserName,
+  issueUrl,
+  reportFileName,
+  reportText,
+  reportTitle,
+  systemName,
+  throughLogin,
+  type Report,
+} from '../../src/lib/report';
 
 const report = (overrides: Partial<Report> = {}): Report => ({
   kind: 'problem',
@@ -9,35 +22,68 @@ const report = (overrides: Partial<Report> = {}): Report => ({
   ...overrides,
 });
 
+const fieldsOf = (url: string) => new URL(url).searchParams;
+
 describe('a problem report', () => {
-  it('has a title that starts the same way every time', () => {
-    expect(reportTitle(report())).toBe('[Fallout 2] Problem: <say what went wrong>');
-    expect(reportTitle(report({ kind: 'fault', summary: 'Fallout 2 stopped. The engine reports:\n  out of memory' }))).toBe(
-      '[Fallout 2] Fault: Fallout 2 stopped. The engine reports: out of memory',
-    );
-    const long = reportTitle(report({ kind: 'fault', summary: 'x'.repeat(200) }));
+  it('has a title that starts the same way every time, and says what the player says', () => {
+    expect(reportTitle(report({ what: ' The music stops \n in the Den ' }))).toBe('[Fallout 2] Problem: The music stops in the Den');
+    // Nothing said, it says nothing: no words to be left standing there.
+    expect(reportTitle(report())).toBe('[Fallout 2] Problem');
+    // A fault has a title of its own.
+    const fault = report({ kind: 'fault', summary: 'Fallout 2 stopped. The engine reports:\n  out of memory', what: 'I opened a door' });
+    expect(reportTitle(fault)).toBe('[Fallout 2] Fault: Fallout 2 stopped. The engine reports: out of memory');
+    const long = reportTitle(report({ what: 'x'.repeat(200) }));
     expect(long.length).toBeLessThan(120);
     expect(long.endsWith('…')).toBe(true);
   });
 
-  it('is a body of GitHub Markdown: what happened first, then the readings and the logs', () => {
-    const body = reportBody(report());
-    expect(body.indexOf('### What happened')).toBe(0);
-    expect(body).toContain('### Game\n\n| | |\n|---|---|\n| Game | Fallout 2 (fo2) |\n| Pipe | a \\| b |');
-    expect(body).toContain('### Engine log\n\n```text\none\ntwo\n```');
-    expect(reportBody(report({ blocks: [{ title: 'Engine log', lines: ['a', 'b', 'c'] }] }), 1)).toContain('(2 earlier lines left out)\nc');
+  it('is GitHub Markdown as text: what happened first, then the readings and the logs', () => {
+    const text = reportText(report({ what: 'The music stops' }));
+    expect(text.startsWith('[Fallout 2] Problem: The music stops\n\n### What happened\n\nThe music stops\n\n### Game\n')).toBe(true);
+    expect(text).toContain('### Game\n\n| | |\n|---|---|\n| Game | Fallout 2 (fo2) |\n| Pipe | a \\| b |');
+    expect(text).toContain('### Engine log\n\n```text\none\ntwo\n```');
+    // What the console said of a fault, and what the player says of it.
+    expect(reportText(report({ kind: 'fault', summary: 'It stopped.', what: 'I opened a door' }))).toContain('### What happened\n\nIt stopped.\n\nI opened a door\n');
   });
 
-  it('opens a new issue with all of it while it fits, and shortens the logs when it does not', () => {
-    const short = issueUrl(report());
-    expect(short.cut).toBe(false);
-    expect(short.url.startsWith('https://github.com/Daniel-Vaz/overseer-console/issues/new?title=')).toBe(true);
-    expect(new URL(short.url).searchParams.get('body')).toContain('two');
+  it("opens the project's own form with its fields filled in", () => {
+    const { url, cut } = issueUrl(report({ what: 'The music stops' }));
+    expect(cut).toBe(false);
+    expect(url.startsWith('https://github.com/Daniel-Vaz/overseer-console/issues/new?')).toBe(true);
+    const fields = fieldsOf(url);
+    expect(fields.get('title')).toBe('[Fallout 2] Problem: The music stops');
+    expect(fields.get('what')).toBe('The music stops');
+    expect(fields.get('report')).toContain('two');
 
-    const long = issueUrl(report({ blocks: [{ title: 'Engine log', lines: Array.from({ length: 400 }, (_, at) => `line ${at} ${'x'.repeat(40)}`) }] }));
-    expect(long.cut).toBe(true);
-    expect(long.url.length).toBeLessThanOrEqual(ISSUE_URL_LIMIT);
-    expect(new URL(long.url).searchParams.get('body')).toContain('line 399');
+    // By the names the form gives them; the label comes with the form, which nobody but the owner may ask for in a link.
+    const form = readFileSync(new URL(`../../.github/ISSUE_TEMPLATE/${ISSUE_FORM}`, import.meta.url), 'utf8');
+    expect(fields.get('template')).toBe(ISSUE_FORM);
+    const ids = [...form.matchAll(/^ {4}id: (\w+)$/gm)].map((match) => match[1]);
+    expect(ids).toEqual(['what', 'expected', 'report']);
+    for (const field of fields.keys()) expect(['template', 'title', ...ids]).toContain(field);
+    expect(form).toMatch(/^labels: \["bug"\]$/m);
+  });
+
+  it("shortens the logs until the link fits, also through GitHub's login page", () => {
+    const lines = Array.from({ length: 400 }, (_, at) => `line ${at} ${'x'.repeat(40)}`);
+    const { url, cut } = issueUrl(report({ blocks: [{ title: 'Engine log', lines }] }));
+    expect(cut).toBe(true);
+    expect(throughLogin(url).length).toBeLessThanOrEqual(ISSUE_URL_LIMIT);
+    // As much of the end of the log as there is room for: another line would not fit.
+    expect(throughLogin(url).length).toBeGreaterThan(ISSUE_URL_LIMIT - 100);
+    expect(fieldsOf(url).get('report')).toMatch(/\(3\d\d earlier lines left out\)\nline 3\d\d /);
+    expect(fieldsOf(url).get('report')).toContain('line 399');
+  });
+
+  it('fits with the most a player can say, in letters that take the most room', () => {
+    const what = 'Ж'.repeat(WHAT_LIMIT);
+    const rows = Array.from({ length: 30 }, (_, at): [string, string] => [`Reading ${at}`, 'x'.repeat(200)]);
+    // Too much even without its logs: the words go, and the clipboard has the rest.
+    const { url, cut } = issueUrl(report({ what, sections: [{ title: 'Game', rows }] }));
+    expect(cut).toBe(true);
+    expect(throughLogin(url).length).toBeLessThanOrEqual(ISSUE_URL_LIMIT);
+    expect(fieldsOf(url).get('what')).toBe(what);
+    expect(fieldsOf(url).get('report')).toContain('on your clipboard');
   });
 
   it('is saved under a name that says where and when', () => {

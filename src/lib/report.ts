@@ -32,26 +32,33 @@ export interface Report {
   where: string;
   /** For a fault, what the console said about it. */
   summary?: string;
+  /** What went wrong, in the player's own words: the one thing the console cannot know. */
+  what?: string;
   sections: ReportSection[];
   blocks: ReportBlock[];
 }
 
 /** Longest summary the title takes; the body has the rest. */
 const TITLE_SUMMARY = 90;
+/** The most the player can say of it in the console: there is room for more on GitHub. */
+export const WHAT_LIMIT = 300;
 
 /** Every title starts the same way, so that reports sort and search well. */
 export function reportTitle(report: Report): string {
-  const said = report.summary?.replace(/\s+/g, ' ').trim() ?? '';
+  const said = ((report.kind === 'fault' ? report.summary : report.what) ?? '').replace(/\s+/g, ' ').trim();
   const short = said.length > TITLE_SUMMARY ? `${said.slice(0, TITLE_SUMMARY - 1).trimEnd()}…` : said;
-  return report.kind === 'fault' ? `[${report.where}] Fault: ${short || 'the game stopped'}` : `[${report.where}] Problem: <say what went wrong>`;
+  if (report.kind === 'fault') return `[${report.where}] Fault: ${short || 'the game stopped'}`;
+  return `[${report.where}] Problem${short ? `: ${short}` : ''}`;
 }
 
-const PROMPT_WHAT = '<!-- What did you do, and what happened? A screenshot helps. -->';
-const PROMPT_EXPECTED = '<!-- What did you expect to happen instead? -->';
+/** What happened: what the console said of a fault, then what the player says. */
+function whatHappened(report: Report): string {
+  return [report.kind === 'fault' ? report.summary : undefined, report.what?.trim()].filter(Boolean).join('\n\n');
+}
 
-/** The report as the body of an issue, in GitHub's Markdown. `blockLines` caps each block, from its end. */
-export function reportBody(report: Report, blockLines = Infinity): string {
-  const out: string[] = ['### What happened', '', report.kind === 'fault' && report.summary ? `${report.summary}\n\n${PROMPT_WHAT}` : PROMPT_WHAT, '', '### What I expected', '', PROMPT_EXPECTED, ''];
+/** What the console knows, in GitHub's Markdown. `blockLines` caps each block, from its end. */
+function readings(report: Report, blockLines = Infinity): string {
+  const out: string[] = [];
   for (const section of report.sections) {
     if (!section.rows.length) continue;
     out.push(`### ${section.title}`, '', '| | |', '|---|---|');
@@ -67,9 +74,10 @@ export function reportBody(report: Report, blockLines = Infinity): string {
   return out.join('\n');
 }
 
-/** The report as plain text, for the clipboard or a file. */
+/** The whole report as text, for the clipboard or a file: laid out as an issue made with the form is. */
 export function reportText(report: Report): string {
-  return `${reportTitle(report)}\n\n${reportBody(report)}\n`;
+  const what = whatHappened(report) || '<!-- What did you do, and what happened? -->';
+  return `${reportTitle(report)}\n\n### What happened\n\n${what}\n\n${readings(report)}\n`;
 }
 
 function cell(text: string): string {
@@ -77,31 +85,42 @@ function cell(text: string): string {
 }
 
 /**
- * Longest address a new issue may be opened with. GitHub turns away much
- * longer ones; past this, the logs are shortened, and the full report is
- * on the clipboard to paste in.
+ * Longest address a new issue may be opened with. Whoever is not signed in
+ * to GitHub is sent to its login page first, with the whole address in that
+ * page's own, encoded once more: it is that one which has to fit. Past some
+ * 6,100 characters GitHub answers with an error, or forgets where it was
+ * going (tried 2026-12-29). Longer, the logs are shortened, and the full
+ * report is on the clipboard to paste in.
  */
-export const ISSUE_URL_LIMIT = 7500;
+export const ISSUE_URL_LIMIT = 6000;
 
-/** The address of a new issue on GitHub with the report filled in. `cut`: the logs had to be shortened to fit. */
+/** The address of GitHub's login page on the way to another. */
+export function throughLogin(url: string): string {
+  return `https://github.com/login?return_to=${encodeURIComponent(url)}`;
+}
+
+/** The form a problem is reported with on GitHub (.github/ISSUE_TEMPLATE): it asks for what is missing, and brings its label. */
+export const ISSUE_FORM = 'problem.yml';
+
+/** The address of that form with the report filled in, field by field. `cut`: the logs had to be shortened to fit. */
 export function issueUrl(report: Report): { url: string; cut: boolean } {
-  const make = (lines: number) => {
-    const query = new URLSearchParams({ title: reportTitle(report), body: reportBody(report, lines), labels: 'bug' });
+  const form = (known: string) => {
+    const query = new URLSearchParams({ template: ISSUE_FORM, title: reportTitle(report), what: whatHappened(report), report: known });
     return `${REPO_URL}/issues/new?${query.toString()}`;
   };
   const longest = Math.max(0, ...report.blocks.map((block) => block.lines.length));
-  for (const lines of [Infinity, 40, 20, 10, 5, 0]) {
-    if (lines !== Infinity && lines >= longest) continue;
-    const url = make(lines);
-    if (url.length <= ISSUE_URL_LIMIT) return { url, cut: lines < longest };
+  const fits = (lines: number) => throughLogin(form(readings(report, lines))).length <= ISSUE_URL_LIMIT;
+  if (fits(longest)) return { url: form(readings(report)), cut: false };
+  // As many of the last lines of the logs as there is room for: `most` of them fit, `over` do not.
+  let most = -1;
+  for (let over = longest; over - most > 1; ) {
+    const lines = Math.floor((most + over) / 2);
+    if (fits(lines)) most = lines;
+    else over = lines;
   }
+  if (most >= 0) return { url: form(readings(report, most)), cut: true };
   // Even without its logs it is too long: the issue says so, and the clipboard has the rest.
-  const query = new URLSearchParams({
-    title: reportTitle(report),
-    body: `${PROMPT_WHAT}\n\nThe console's report was too long for the link. It is on your clipboard: paste it here.`,
-    labels: 'bug',
-  });
-  return { url: `${REPO_URL}/issues/new?${query.toString()}`, cut: true };
+  return { url: form("The console's report was too long for the link. It is on your clipboard: paste it here."), cut: true };
 }
 
 /** A short name for the file a report is downloaded as. */

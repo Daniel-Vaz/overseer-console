@@ -23,9 +23,10 @@
   import Field from '../components/Field.svelte';
   import Glyph from '../components/Glyph.svelte';
   import Menu from '../components/Menu.svelte';
-  import { stamp } from '../format';
+  import { ago, stamp } from '../format';
   import { sfx } from '../sfx';
   import { consoleState as sys } from '../state.svelte';
+  import { syncItem, syncState } from '../sync';
   import type { MenuItem } from '../types';
 
   let { go }: { go: (path: string) => void } = $props();
@@ -58,6 +59,7 @@
   const ready = $derived(looksLikeClientId(id) && looksLikeClientSecret(secret));
   /** Another cloud the console is linked to: one at a time. */
   const other = $derived(sys.cloud.linked && sys.cloud.id !== 'drive' ? sys.cloud : null);
+  const sync = $derived(sys.syncing ? syncState() : null);
   const minutesLeft = $derived(code ? Math.max(0, Math.round((code.expiresAt - now) / 60_000)) : 0);
 
   onMount(() => {
@@ -93,7 +95,7 @@
         selected = 0;
         message = { text: `Linked to the Google Drive of ${made.account.name}.` };
         sfx.done();
-        sys.refreshCloud();
+        sys.cloudChanged();
       },
       (err: unknown) => {
         if (stopper.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) return;
@@ -150,7 +152,7 @@
     room = null;
     view = 'main';
     selected = 0;
-    sys.refreshCloud();
+    sys.setCloudSync(false);
     message = { text: 'Unlinked in this browser. Other browsers you linked stay linked, and everything in your Google Drive stays where it is.' };
     sfx.done();
   }
@@ -164,7 +166,7 @@
     view = 'main';
     selected = 0;
     busy = false;
-    sys.refreshCloud();
+    sys.setCloudSync(false);
     message = revoked
       ? { text: "Google has ended the console's access to your Drive, in every browser. Your files stay where they are." }
       : {
@@ -178,11 +180,13 @@
   function storeFolder(which: 'gamesFolder' | 'savesFolder'): void {
     try {
       const folder = normaliseFolder(which === 'gamesFolder' ? gamesFolder : savesFolder);
+      const moved = folder !== loadConfig()[which];
       saveConfig({ [which]: folder });
       // Show it as it was understood.
       if (which === 'gamesFolder') gamesFolder = showFolder(folder);
       else savesFolder = showFolder(folder);
       message = null;
+      if (moved && which === 'savesFolder') sys.cloudChanged();
     } catch (err) {
       message = { text: err instanceof Error ? err.message : String(err), bad: true };
       sfx.deny();
@@ -234,6 +238,7 @@
   ]);
 
   const linkedItems = $derived<MenuItem[]>([
+    syncItem(),
     {
       key: '1',
       label: 'Games folder',
@@ -247,7 +252,7 @@
       label: 'Saves folder',
       state: savesFolder,
       icon: 'save',
-      note: 'Where uploaded saves are kept, inside the Overseer Console folder: one zip per slot, in a folder per game.',
+      note: 'Where your saves are kept, inside the Overseer Console folder: one zip per slot, in a folder per game.',
       action: () => savesInput?.focus(),
     },
     {
@@ -352,11 +357,19 @@
       <Menu items={linkedItems} label="Google Drive link" bind:selected />
       <div class="prose">
         <h2>Using it</h2>
-        <p>
-          Nothing moves by itself. In <span class="hot">Save archives</span>, a game's list has
-          <span class="hot">Upload to Google Drive</span> and <span class="hot">Fetch from Google Drive</span>: either way a
-          save only replaces an older one.
-        </p>
+        {#if sys.syncing}
+          <p>
+            Saves move by themselves: when the console opens, before a game starts, and after each save. A slot saved on
+            two devices is left as it is until you choose, in <span class="hot">Save archives</span>. Erasing a save here
+            erases it in your Drive too, but not on your other devices.
+          </p>
+        {:else}
+          <p>
+            Nothing moves by itself. In <span class="hot">Save archives</span>, a game's list has
+            <span class="hot">Upload to Google Drive</span> and <span class="hot">Fetch from Google Drive</span>: either way a
+            save only replaces an older one. Or have the console see to it with <span class="hot">Keep saves in sync</span>.
+          </p>
+        {/if}
         <p>
           The console works in the folder <span class="hot">Overseer Console</span> of your Drive, and Google lets it see
           only what it put there itself: a file put there with Google's own app or website stays out of its sight. Put
@@ -423,8 +436,19 @@
       <dd class:amber={!link}>{link ? 'LINKED' : code ? 'WAITING' : 'NOT LINKED'}</dd>
       <dt>Reaches</dt>
       <dd>FILES IT MADE</dd>
-      <dt>Moves files</dt>
+      {#if sync}
+        <dt>Saves</dt>
+        <dd class:amber={sync.tone === 'amber'}>{sync.word}</dd>
+        <dt>Checked</dt>
+        <dd>{sys.sync.at ? ago(sys.sync.at) : '...'}</dd>
+        <dt>Moves games</dt>
+      {:else}
+        <dt>Moves files</dt>
+      {/if}
       <dd>WHEN ASKED</dd>
     </dl>
+    {#if sync && sys.sync.error && !sys.sync.busy}
+      <p class="gap amber">{sys.sync.error}</p>
+    {/if}
   </aside>
 </div>

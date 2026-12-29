@@ -5,7 +5,7 @@ page names its button that sends A for what it does there, ALL, or MAX
 on an explosive's timer, while the dialog is open.
 ---
 diff --git a/src/inventory.cc b/src/inventory.cc
-index 6fcad22..9d35fb1 100644
+index c61e7b0..3cb4558 100644
 --- a/src/inventory.cc
 +++ b/src/inventory.cc
 @@ -63,6 +63,9 @@
@@ -18,7 +18,7 @@ index 6fcad22..9d35fb1 100644
  #endif
  
  namespace fallout {
-@@ -6554,10 +6557,28 @@ static void _draw_amount(int value, int inventoryWindowType)
+@@ -6553,10 +6556,28 @@ static void _draw_amount(int value, int inventoryWindowType)
      windowRefreshRect(_mt_wid, &rect);
  }
  

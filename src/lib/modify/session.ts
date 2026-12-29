@@ -80,9 +80,11 @@ export async function openSession(game: GameId, slot: number): Promise<EditorSes
   const main = entries.find((entry) => entry.key === `${prefix}save.dat` && !entry.deleted && entry.data);
   if (!main?.data) throw new SessionError('This slot holds no save to change.');
   const kindOf = (pid: number) => loadedCatalog.items.get(pid)?.kind;
+  // (Russian copies often keep their words in the English folder.)
+  const language = loadedRules.skills.some((skill) => /\p{Script=Cyrillic}/u.test(skill.name)) ? 'russian' : data.language;
   let original: Original;
   try {
-    original = readSave(main.data, def.engine.id, kindOf);
+    original = readSave(main.data, def.engine.id, kindOf, null, language);
   } catch (err) {
     if (err instanceof SaveMapError) throw new SessionError(`This save cannot be changed safely: ${err.message}.`);
     throw err;
@@ -103,7 +105,7 @@ export async function openSession(game: GameId, slot: number): Promise<EditorSes
       partyProblem = err.message;
     }
   }
-  if (party) original = readSave(main.data, def.engine.id, kindOf, party);
+  if (party) original = readSave(main.data, def.engine.id, kindOf, party, language);
 
   return {
     game,

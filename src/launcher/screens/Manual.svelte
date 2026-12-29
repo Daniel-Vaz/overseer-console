@@ -7,6 +7,7 @@
   import { onMount, untrack } from 'svelte';
   import Glyph from '../components/Glyph.svelte';
   import Menu from '../components/Menu.svelte';
+  import { padLayout, padName } from '../../lib/pad';
   import type { IconName } from '../icons';
   import { consoleState as sys } from '../state.svelte';
   import type { MenuItem } from '../types';
@@ -42,8 +43,8 @@
       id: 'controls',
       title: 'Controls',
       icon: 'keypad',
-      summary: 'The keys of the games and of the console, and ESC in fullscreen.',
-      topics: ['Mouse and keys', 'Fullscreen'],
+      summary: 'The keys of the games and of the console, what a game controller does, and ESC in fullscreen.',
+      topics: ['Mouse and keys', 'Controller', 'Fullscreen'],
     },
     {
       id: 'picture',
@@ -78,7 +79,7 @@
       title: 'Your cloud',
       icon: 'cloud',
       summary: 'Optional. Saves carried between devices, and games and mods loaded from your own Dropbox or Google Drive.',
-      topics: ['Linking Dropbox', 'Linking Google Drive', 'Saves, games and mods', 'Unlinking'],
+      topics: ['Linking Dropbox', 'Linking Google Drive', 'Saves, games and mods', 'Saves in sync', 'Unlinking'],
     },
     {
       id: 'faults',
@@ -330,6 +331,28 @@
             <dd>The game's own key, for an add-on that takes one: Inventory Filter switches on and off with F11</dd>
           </dl>
 
+          <h2>Controller</h2>
+          <p>
+            An Xbox, PlayStation or Switch controller works this console and plays the games. Press a button of it, and the
+            line under each screen names its buttons. Here the D-pad or the left stick selects,
+            {padName('a', sys.pad)} opens, {padName('b', sys.pad)} goes back, and {padName('menu', sys.pad)} on the main
+            directory continues your latest save. In a game:
+          </p>
+          <dl class="readout gap">
+            {#each padLayout(sys.pad) as [what, meaning] (what)}
+              <dt>{what}</dt>
+              <dd>{meaning}</dd>
+            {/each}
+          </dl>
+          <p>
+            When a game asks for a name a keyboard comes up: the D-pad goes to a letter, {padName('a', sys.pad)} types it,
+            {padName('x', sys.pad)} takes one back, {padName('menu', sys.pad)} is done.
+          </p>
+          <p>
+            Firefox and Safari want one key press or click before a page may make a sound, and the start of a game asks for
+            it. They open their file pickers for a mouse or a key only. The Van Buren demo has no controller support.
+          </p>
+
           <h2>Fullscreen</h2>
           <p>
             In fullscreen, Chrome and Edge keep ESC for the game (hold it to leave fullscreen). Firefox and Safari use ESC
@@ -368,18 +391,18 @@
 
           <h2>Game improvements</h2>
           <p>
-            <span class="hot">Game improvements</span> in Terminal settings switches on what the engine of Fallout 2 adds
-            to the game: holding the left <span class="hot">SHIFT</span> key lights up the items, containers and bodies
-            lying anywhere in the picture, walls or no walls (on a touch screen, <span class="hot">HILITE</span> switches
-            that on and off); the inventory has a second column; companions' own
+            <span class="hot">Game improvements</span> in Terminal settings switches on what the engines add to the games.
+            In both, holding the left <span class="hot">SHIFT</span> key lights up the items, containers and bodies lying
+            anywhere in the picture, walls or no walls (on a touch screen, <span class="hot">HILITE</span> switches that on
+            and off). In Fallout 2 the inventory also has a second column; companions' own
             inventories can be reached when looting and bartering; doors that are neither locked nor special open as you
             walk into them; the interface shows up to 16 action points; and with the HIGH RESOLUTION picture the barter
-            screen has a fourth row. Switched off, Fallout 2 plays as the original did. Its mods follow the same switch.
+            screen has a fourth row. Switched off, the games play as the originals did. Their mods follow the same switch.
           </p>
           <p>
             Fallout Et Tu comes with its makers' own choice of these and keeps it, save for the key:
-            <span class="hot">SHIFT</span> lights things up the same way in every game the console runs. The engine of
-            Fallout has none of this.
+            <span class="hot">SHIFT</span> lights things up the same way in every game the console runs. Fallout Fixt
+            comes with that key, and has it switched on or off.
           </p>
         {:else if current.id === 'touch'}
           <h2>Fingers</h2>
@@ -437,8 +460,8 @@
           <p>
             Saving works as in the original games. Each save is written to this browser's storage the moment the game
             finishes it. Saves live in this browser on this device only: use Save archives on the main directory to export
-            them to a zip file as a backup, or to move them to another browser or a desktop install. Linking your Dropbox or
-            Google Drive (chapter 8) does the moving for you.
+            them to a zip file as a backup, or to move them to another browser or a desktop install. With your Dropbox or
+            Google Drive linked (chapter 8), the console can keep them in sync between your devices by itself.
           </p>
           <p>
             Each save also notes the add-ons that were switched on when it was made (chapter 2). Before a save is played
@@ -541,8 +564,8 @@
           <h2>Keeping them safe</h2>
           <p>
             Clearing this site's data in your browser deletes the game data and the saves. Safari may also clear data of
-            sites you have not opened for a week. Exporting your saves to a zip file, or uploading them to your Dropbox or
-            Google Drive, is the safe habit.
+            sites you have not opened for a week. Exporting your saves to a zip file, or having them kept in sync with your
+            Dropbox or Google Drive, is the safe habit.
           </p>
           <p>
             Saves restored from a zip are looked over first. One the game could not load is turned away: no readable
@@ -622,8 +645,27 @@
             </dd>
           </dl>
           <p>
-            Nothing moves by itself. Erasing a save that was uploaded erases its copy in the cloud too, unless another
-            device has put a newer one there; both clouds keep deleted files for a while, should you want one back.
+            Unless you ask for it (see below), nothing moves by itself. Erasing a save that was uploaded erases its copy in
+            the cloud too, unless another device has put a newer one there; both clouds keep deleted files for a while,
+            should you want one back.
+          </p>
+
+          <h2>Saves in sync</h2>
+          <p>
+            <span class="hot">Keep saves in sync</span>, under Cloud link, has the console move the saves for you. Switch it
+            on on every device you play on. A save then goes to your cloud as the game makes it, and what your other devices
+            saved comes here as the console opens and before a game starts. If that is a later save than the one you were
+            about to continue from, the console shows it and asks. Games and mods still move only when you say so.
+          </p>
+          <p>
+            A slot saved on two devices since they last matched is left as it is on both. The game's archive then shows the
+            two saves side by side, and you choose which one the slot keeps. The other becomes an earlier version of the slot
+            (chapter 7), as does every save that one from your cloud takes the place of. Erasing a save erases it in your
+            cloud, but not on your other devices.
+          </p>
+          <p>
+            Without a connection everything goes on as usual, and the saves catch up once there is one. How they stand is on
+            the main directory's status board, the LINK lamp, and the menu in a game.
           </p>
 
           <h2>Unlinking</h2>
@@ -678,9 +720,9 @@
             A <span class="hot">problem report</span> holds what the console knows that helps find a fault: its build, the
             game or mod and its engine, add-ons, settings, the browser, and the engine's last words. While a game runs it
             is on the game's menu (F9, or MENU), and on the System fault screen; here, under
-            <span class="hot">Write a problem report</span>. Nothing is sent by itself: open it as a new issue on GitHub
-            to read it over, say what happened and post it there, or copy it or save it as a file. It names no accounts,
-            saves or files of yours.
+            <span class="hot">Write a problem report</span>. Say what went wrong in a few words, which become its title.
+            Nothing is sent by itself: open it as a new issue on GitHub to read it over and post it there, or copy it or
+            save it as a file. It names no accounts, saves or files of yours.
           </p>
         {/if}
       </div>

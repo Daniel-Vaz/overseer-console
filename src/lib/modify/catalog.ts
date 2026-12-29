@@ -9,8 +9,8 @@
  * particular to the kind (proto.cc, protoRead and protoItemDataRead; the
  * same in both games).
  */
-import { messages } from '../gamefacts';
 import type { GameData } from '../gamedata';
+import { readWords } from '../words';
 import type { ItemKind } from './savemap';
 
 const KINDS: ItemKind[] = ['armor', 'container', 'drug', 'weapon', 'ammo', 'misc', 'key'];
@@ -118,8 +118,7 @@ export async function readCatalog(data: GameData): Promise<Catalog> {
   const items = new Map<number, ItemProto>();
   const list = await data.read('proto/items/items.lst');
   if (!list) return { items };
-  const textFile = await data.read('text/english/game/pro_item.msg');
-  const names = textFile ? messages(textFile) : new Map<number, string>();
+  const names = await readWords(data, 'pro_item.msg');
   const files = listNames(list);
   // A few at a time: each is a small read out of a large archive.
   const BATCH = 48;

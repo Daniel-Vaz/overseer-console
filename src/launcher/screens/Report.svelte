@@ -13,9 +13,11 @@
     pageErrorLines,
     reportFileName,
     reportText,
+    WHAT_LIMIT,
     type Report,
     type ReportSection,
   } from '../../lib/report';
+  import Field from '../components/Field.svelte';
   import Glyph from '../components/Glyph.svelte';
   import Menu from '../components/Menu.svelte';
   import { PICTURE_NAMES } from '../picture';
@@ -25,8 +27,16 @@
 
   let { go }: { go: (path: string) => void } = $props();
 
-  let report = $state.raw<Report | null>(null);
-  let message = $state<{ text: string; bad?: boolean } | null>(null);
+  /** What the console knows, as gathered. */
+  let known = $state.raw<Report | null>(null);
+  /** What went wrong, as the player types it. */
+  let what = $state('');
+  const report = $derived<Report | null>(known && { ...known, what });
+  let whatInput = $state<HTMLInputElement>();
+  /** Asked for the words on the way to GitHub, which ENTER then goes on to. */
+  let asked = $state(false);
+  let selected = $state(0);
+  let message = $state<{ text: string; bad?: boolean; asks?: boolean } | null>(null);
   /** The fault a game stopped with lately, which the report is about until the player says otherwise. */
   let fault = $state(lastFault());
 
@@ -112,7 +122,7 @@
   $effect(() => {
     // Gathered again when the fault is left out.
     void fault;
-    void gather().then((made) => (report = made));
+    void gather().then((made) => (known = made));
   });
 
   async function copy(quiet = false): Promise<boolean> {
@@ -133,8 +143,22 @@
     }
   }
 
+  /** ENTER in the field: on to GitHub, if that is what asked for the words, else to the entry for it. */
+  function said(): void {
+    selected = 1;
+    if (asked) void open();
+  }
+
   async function open(): Promise<void> {
     if (!report) return;
+    if (report.kind === 'problem' && !what.trim() && !asked) {
+      // Its title would say nothing. Asked once: opened again, it goes as it is.
+      asked = true;
+      message = { text: 'First say what went wrong, in a few words: they become its title. ENTER then opens it on GitHub.', asks: true };
+      whatInput?.focus();
+      return;
+    }
+    asked = false;
     const { url, cut } = issueUrl(report);
     const copied = cut ? await copy(true) : false;
     // Asked for without "noopener", which would leave no way to tell a tab opened from one kept from opening.
@@ -144,7 +168,7 @@
       ? { text: 'The browser kept the new tab from opening. Copy the report, or save it.', bad: true }
       : cut
         ? { text: copied ? 'The logs were shortened to fit the link. The whole report is copied: paste it in if you can.' : 'The logs were shortened to fit the link. Save the report and attach it for the rest.' }
-        : { text: 'Opened on GitHub in a new tab. Look it over, say what happened, and submit it there.' };
+        : { text: `Opened on GitHub in a new tab. ${what.trim() ? 'Look it over' : 'Say what happened'}, and submit it there.` };
   }
 
   function save(): void {
@@ -159,6 +183,15 @@
   }
 
   const items = $derived<MenuItem[]>([
+    {
+      key: 'w',
+      label: 'Say what went wrong',
+      state: what.trim() ? 'SAID' : 'NOT SAID',
+      tone: what.trim() ? undefined : 'amber',
+      icon: 'report',
+      note: 'In a few words: they become the title of the report, and are the one thing the console cannot know.',
+      action: () => whatInput?.focus(),
+    },
     { key: 'o', label: 'Open as a GitHub issue', icon: 'external', note: 'A new issue on the console\'s GitHub page, with this report in it, for you to read over and post.', disabled: !report, action: () => void open() },
     { key: 'c', label: 'Copy the report', icon: 'link', note: 'To paste it wherever you report it.', disabled: !report, action: () => void copy() },
     { key: 's', label: 'Save it as a file', icon: 'export-save', note: 'A Markdown file, to attach or send.', disabled: !report, action: save },
@@ -183,19 +216,23 @@
 <h1>Problem report</h1>
 
 <p class="gap">
-  What the console knows that helps find a fault, written up the same way every time. Nothing leaves this console unless
-  you send it: open it as a new issue on GitHub to read it over and post it, or copy it or save it to send another way. It
-  names no accounts, saves or files of yours.
+  Say what went wrong; the console adds what it knows that helps find it. Nothing leaves this console unless you send it:
+  open it as a new issue on GitHub to read it over and post it, or copy it or save it to send another way. It names no
+  accounts, saves or files of yours.
 </p>
+
+<div class="gap">
+  <Field label="What went wrong" bind:value={what} bind:input={whatInput} placeholder="IN A FEW WORDS" maxlength={WHAT_LIMIT} onenter={said} />
+</div>
 
 {#if message}
   <div class="panel signed" class:bad={message.bad} role="status">
-    <Glyph name={message.bad ? 'fault' : 'ok'} tone={message.bad ? 'alert' : undefined} />
+    <Glyph name={message.bad ? 'fault' : message.asks ? 'report' : 'ok'} tone={message.bad ? 'alert' : undefined} />
     <p class:alert={message.bad}>{message.text}</p>
   </div>
 {/if}
 
-<Menu {items} label="Report" />
+<Menu {items} label="Report" bind:selected />
 
 {#if report}
   <div class="report-sheet gap">

@@ -20,7 +20,7 @@ export { StorageUnavailableError };
 import { commitWithHistory } from '../storage/history';
 import { listOverlay, type OverlayEntry } from '../storage/overlay';
 import { downloadEngine, engineBase, fetchEngineInfo, loadScript } from './download';
-import { HIGHLIGHT_KEY, HIGHLIGHTING_FILE, MODS_ORDER, TWEAKS_FILE, buildConfigFiles, chooseScreen, settingsFileOf, sfallLightsAtKey, wantsEngineData, withConsoleKeys, type ScreenSize } from './config';
+import { HIGHLIGHT_KEY, HIGHLIGHTING_FILE, MODS_ORDER, SFALL_FILE, TWEAKS_FILE, buildConfigFiles, chooseScreen, settingsFileOf, sfallLightsAtKey, wantsEngineData, withConsoleKeys, type ScreenSize } from './config';
 import type { EngineFactory, EngineInfo, EngineModule, PersistBatch, QuantityDialog, QuickKind, QuickOutcome, ScreenRect } from './types';
 
 const GAME_ROOT = '/game';
@@ -327,7 +327,7 @@ export async function bootEngine(
   hooks.status('MOUNTING GAME DATA');
   const overlay = await listOverlay(game);
   // The settings file the engine will read, which a mod's sfall settings may name otherwise than the game does.
-  const ddraw = await openMounted(installed, mounted, 'ddraw.ini');
+  const ddraw = await openMounted(installed, mounted, SFALL_FILE);
   const ddrawText = ddraw ? await ddraw.text() : undefined;
   const configFile = settingsFileOf(game, ddrawText);
   const savedConfig = overlay.find((entry) => entry.key === pathKey(configFile) && !entry.deleted && entry.data);
@@ -350,6 +350,7 @@ export async function bootEngine(
     skipIntro: settings.skipIntro || options.loadSlot !== undefined,
     improvements: settings.improvements,
     installMods: await mods?.text(),
+    sfall: ddrawText,
     configFile,
     highRes: await highRes?.text(),
     addons: installed.addons.map((addon) => addon.manifest),

@@ -17,7 +17,7 @@
   import Loading from '../components/Loading.svelte';
   import Menu from '../components/Menu.svelte';
   import ModDisk from '../components/ModDisk.svelte';
-  import { stamp } from '../format';
+  import { plural, stamp } from '../format';
   import { addonHolds, addonName, modName } from '../mods';
   import { sfx } from '../sfx';
   import { consoleState as sys } from '../state.svelte';
@@ -335,7 +335,7 @@
     <ModDisk label={base ? `ADD-ON, DECK ${base.deck}` : 'ADD-ON'} title={record?.title.toUpperCase() ?? ''} loaded={!!info} spinning={loading} />
     <p class="dim">
       {#if info && record}
-        Loaded {stamp(info.importedAt, false)}. {info.files} files, {formatBytes(info.totalBytes)}. It has no saves of its own: a game played with it saves as that game.
+        Loaded {stamp(info.importedAt, false)}. {plural(info.files, 'file')}, {formatBytes(info.totalBytes)}. It has no saves of its own: a game played with it saves as that game.
       {:else}
         Holds the files of an add-on.
       {/if}

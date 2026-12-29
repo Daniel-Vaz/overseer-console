@@ -25,9 +25,10 @@ not a secret.
 
 ## What it does
 
-- **Saves.** *Save archives* offers *Upload to Dropbox* and *Fetch from Dropbox*. Nothing moves by itself. A
-  save only ever replaces an older one, and what a fetch replaces goes into the slot's history. In Dropbox a
-  slot is one zip, `Apps/<app>/Saves/<game>/SLOTnn.zip`: the archive the console exports, so it unpacks
+- **Saves.** *Save archives* offers *Upload to Dropbox* and *Fetch from Dropbox*. A save only ever replaces an
+  older one, and what a fetch replaces goes into the slot's history. Or switch on **Keep saves in sync** under
+  Cloud link, and the console moves them by itself: see [Saves in sync](cloud-storage.md#saves-in-sync). In
+  Dropbox a slot is one zip, `Apps/<app>/Saves/<game>/SLOTnn.zip`: the archive the console exports, so it unpacks
   into a desktop install.
 - **Games.** Put the folder a game is installed in, or a zip of it, anywhere inside `Apps/<app>/`: with Dropbox's
   own app or website, or from this device with **Put in Dropbox** under Cloud link, which packs a folder into one

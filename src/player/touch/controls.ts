@@ -73,6 +73,8 @@ export class TouchControls {
   /** The keyboard is up because the game asked for text, not because the player opened it. */
   private keyboardIsAutomatic = false;
   private wantedText = false;
+  /** Whether the player has a controller in hand: it needs the keyboard as fingers do, and none of the deck. */
+  byPad: () => boolean = () => false;
   private dialog: QuantityDialog = null;
   /** The player's own buttons, by slot: null for a slot with no key. */
   private own: (HTMLButtonElement | null)[] = [];
@@ -107,6 +109,8 @@ export class TouchControls {
       if (!open) this.keyboardIsAutomatic = false;
       host.layoutChanged();
     };
+    // Ahead of the key itself: a drag may have left the pointer at the edge.
+    host.keys.addEventListener('pointerdown', () => this.pointer.offEdge(), { capture: true });
 
     // Before the engine's own listeners on the canvas, which would otherwise
     // turn the same touches into a second, different pointer.
@@ -154,6 +158,11 @@ export class TouchControls {
     return this.shown;
   }
 
+  /** The game is waiting for text: a save's description, a name. */
+  get typing(): boolean {
+    return this.host.playing() && this.host.wantsText() === true;
+  }
+
   /** Shows the deck. Idempotent. */
   show(): void {
     if (this.shown) return;
@@ -163,6 +172,43 @@ export class TouchControls {
     this.host.layoutChanged();
     this.onFirstShown();
   }
+
+  /** Takes the deck away, until the page is touched again. Idempotent. */
+  hide(): void {
+    if (!this.shown) return;
+    this.releaseAll();
+    // The keyboard's own button goes with the deck: it stays up for text alone, and leaves with that.
+    if (this.typing) this.keyboardIsAutomatic = true;
+    else this.keyboard.show(false);
+    this.shown = false;
+    this.host.deck.hidden = true;
+    document.body.classList.remove('touch');
+    this.host.layoutChanged();
+  }
+
+  /** The pointer a controller moves and clicks with: the one fingers move. In the picture's CSS pixels. */
+  readonly pointer = {
+    nudge: (dx: number, dy: number): void => this.gestures.nudge(dx, dy),
+    /**
+     * Off the outermost row of the picture's pixels. There it scrolls the map
+     * for as long as it stays, and meanwhile the games answer to no key.
+     */
+    offEdge: (): void => this.gestures.offEdge(1.5 * this.scale),
+    press: (button: MouseButton): void => this.mouse.press(button),
+    release: (button: MouseButton): void => this.mouse.release(button),
+    /** One step, the way the view goes. False while the game is still taking the ones before. */
+    scroll: (dx: number, dy: number): boolean => {
+      if (this.mouse.scrolling > 1) return false;
+      // Fingers push the ground about; a stick looks around.
+      this.mouse.apply({ type: 'scroll', dx: -dx, dy: -dy });
+      return true;
+    },
+    /** Whether it is over a list of the game's that scrolls by the row. */
+    overList: (): boolean => {
+      const { x, y } = this.gestures.pointer;
+      return this.listAt(x, y) !== null;
+    },
+  };
 
   setMode(mode: PointerMode): void {
     this.gestures.setMode(mode);
@@ -344,6 +390,7 @@ export class TouchControls {
     button.classList.add('down');
     let release: () => void;
     if (shortcut) {
+      this.pointer.offEdge();
       sendKey('keydown', shortcut);
       release = () => sendKey('keyup', shortcut);
     } else {
@@ -395,7 +442,7 @@ export class TouchControls {
 
   /** Brings the keyboard up when the game starts waiting for text, and takes it away again after. */
   private watchForText(): void {
-    if (!this.shown || !this.host.playing()) return;
+    if (!(this.shown || this.byPad()) || !this.host.playing()) return;
     const wants = this.host.wantsText();
     if (wants === undefined || wants === this.wantedText) return;
     this.wantedText = wants;
@@ -406,6 +453,7 @@ export class TouchControls {
         this.keyboard.show(true);
         this.keyboardIsAutomatic = true;
       }
+      if (this.byPad()) this.keyboard.mark();
     } else if (this.keyboardIsAutomatic) {
       this.keyboard.show(false);
     }

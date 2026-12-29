@@ -3,7 +3,7 @@ Let party members be told whom to attack, as sfall's metarule3(999) does
 In combat a party member's action menu has sfall's order to attack (actioni.frm over talk): the pointer then picks a foe it can see and get to, lit red, and the party member goes for that one on its turns until the fight is over. gl_partycontrol turns it on with CombatControl Mode=3, as Fallout Et Tu and Fallout Yesterday have it.
 ---
 diff --git a/src/combat.cc b/src/combat.cc
-index 08e47e3..4a55bde 100644
+index 4e354bf..3a95513 100644
 --- a/src/combat.cc
 +++ b/src/combat.cc
 @@ -2916,6 +2916,9 @@ void _combat_update_critter_outline_for_los(Object* critter, bool enableOutline)
@@ -17,7 +17,7 @@ index 08e47e3..4a55bde 100644
          || _game_user_wants_to_quit == GAME_QUIT_REQUEST_END_COMBAT) {
          for (int index = 0; index < _list_com; index++) {
 diff --git a/src/combat_ai.cc b/src/combat_ai.cc
-index 8c5c8e7..aadda18 100644
+index 00b5255..4767c9f 100644
 --- a/src/combat_ai.cc
 +++ b/src/combat_ai.cc
 @@ -17,6 +17,7 @@
@@ -38,7 +38,7 @@ index 8c5c8e7..aadda18 100644
          }
  
 diff --git a/src/game_mouse.cc b/src/game_mouse.cc
-index c24a7ff..63c8922 100644
+index aa01146..4f648a1 100644
 --- a/src/game_mouse.cc
 +++ b/src/game_mouse.cc
 @@ -9,6 +9,7 @@
@@ -126,7 +126,7 @@ index c24a7ff..63c8922 100644
  // 0x518D34 gmouse_3d_modes_enabled
  static int _gmouse_3d_modes_enabled = 1;
  
-@@ -406,6 +447,10 @@ int gameMouseInit()
+@@ -547,6 +588,10 @@ int gameMouseInit()
  // 0x44B2E8 gmouse_reset
  int gameMouseReset()
  {
@@ -137,7 +137,7 @@ index c24a7ff..63c8922 100644
      if (!gGameMouseInitialized) {
          return -1;
      }
-@@ -1247,6 +1292,8 @@ void _gmouse_handle_event(int mouseX, int mouseY, MouseButtonEvent mouseEvent)
+@@ -1345,6 +1390,8 @@ void _gmouse_handle_event(int mouseX, int mouseY, MouseButtonEvent mouseEvent)
                      if (_obj_action_can_talk_to(targetObj)) {
                          if (!isInCombat()) {
                              actionMenuItems[actionMenuItemsCount++] = GAME_MOUSE_ACTION_MENU_ITEM_TALK;
@@ -146,7 +146,7 @@ index c24a7ff..63c8922 100644
                          }
  
                          if (gameMouseLongPressUsesLootActionForCritter(targetObj)) {
-@@ -1358,6 +1405,9 @@ void _gmouse_handle_event(int mouseX, int mouseY, MouseButtonEvent mouseEvent)
+@@ -1456,6 +1503,9 @@ void _gmouse_handle_event(int mouseX, int mouseY, MouseButtonEvent mouseEvent)
                      case GAME_MOUSE_ACTION_MENU_ITEM_TALK:
                          actionTalk(gDude, targetObj);
                          break;
@@ -156,7 +156,7 @@ index c24a7ff..63c8922 100644
                      case GAME_MOUSE_ACTION_MENU_ITEM_USE:
                          switch (FrmId(targetObj).objectType()) {
                          case OBJ_TYPE_SCENERY:
-@@ -1835,7 +1885,7 @@ Object* gameMouseGetObjectUnderCursor(ObjectType objectType, bool includeDude, M
+@@ -1933,7 +1983,7 @@ Object* gameMouseGetObjectUnderCursor(ObjectType objectType, bool includeDude, M
  int gameMouseRenderPrimaryAction(int x, int y, GameMouseActionMenuItem menuItem, int width, int height)
  {
      CacheEntry* menuItemFrmHandle;
@@ -165,7 +165,7 @@ index c24a7ff..63c8922 100644
      Art* menuItemFrm = artLock(menuItemFrmId, &menuItemFrmHandle);
      if (menuItemFrm == nullptr) {
          return -1;
-@@ -1975,7 +2025,7 @@ int gameMouseRenderActionMenuItems(int x, int y, const GameMouseActionMenuItem*
+@@ -2073,7 +2123,7 @@ int gameMouseRenderActionMenuItems(int x, int y, const GameMouseActionMenuItem*
              return -1;
          }
  
@@ -174,7 +174,7 @@ index c24a7ff..63c8922 100644
  
          menuItemFrms[index] = artLock(frmId, &(menuItemFrmHandles[index]));
          if (menuItemFrms[index] == nullptr) {
-@@ -2152,7 +2202,7 @@ int gameMouseHighlightActionMenuItemAtIndex(int menuItemIndex)
+@@ -2250,7 +2300,7 @@ int gameMouseHighlightActionMenuItemAtIndex(int menuItemIndex)
          return -1;
      }
  
@@ -183,7 +183,7 @@ index c24a7ff..63c8922 100644
      Art* art = artLock(frmId, &handle);
      if (art == nullptr) {
          return -1;
-@@ -2174,7 +2224,7 @@ int gameMouseHighlightActionMenuItemAtIndex(int menuItemIndex)
+@@ -2272,7 +2322,7 @@ int gameMouseHighlightActionMenuItemAtIndex(int menuItemIndex)
          return -1;
      }
  
@@ -192,7 +192,7 @@ index c24a7ff..63c8922 100644
      art = artLock(frmId, &handle);
      if (art == nullptr) {
          return -1;
-@@ -2911,4 +2961,141 @@ SFALL_MEMORY_CALL(0x44C840, [](const ProgramValue* args, int) {
+@@ -3010,4 +3060,141 @@ SFALL_MEMORY_CALL(0x44C840, [](const ProgramValue* args, int) {
      return ProgramValue(gameMouseSetCursor(static_cast<MouseCursorType>(args[0].integerValue)));
  });
  
@@ -335,7 +335,7 @@ index c24a7ff..63c8922 100644
 +
  } // namespace fallout
 diff --git a/src/game_mouse.h b/src/game_mouse.h
-index 081da21..f5bfa9c 100644
+index fd072b1..284dc09 100644
 --- a/src/game_mouse.h
 +++ b/src/game_mouse.h
 @@ -37,6 +37,8 @@ enum GameMouseActionMenuItem : int {

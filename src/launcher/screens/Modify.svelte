@@ -202,7 +202,7 @@
       icon: 'play',
       disabled: running || !sys.playable(game),
       note: running ? 'The game is already running in another tab or window.' : 'Starts the game and goes straight into the changed save.',
-      action: () => void launchGame(game, slot),
+      action: () => void launchGame(game, { slot }),
     },
     {
       key: 'm',

@@ -64,15 +64,25 @@ test("a game's menu has a problem report to file on GitHub, filled in, and nothi
   // What the console knows, and no more: no account of the player's.
   await expect(report).not.toContainText(/\S+@\S+\.\S+/);
 
-  // A new issue, its title the same as every report's, its body the report.
-  const url = await nextIssue(page, () => page.keyboard.press('o'));
+  // On the way to GitHub, first the one thing the console cannot know. What is typed is text, not the screen's keys.
+  await page.keyboard.press('o');
+  const what = page.getByLabel('What went wrong');
+  await expect(what).toBeFocused();
+  await expect(page.locator('.report-status')).toContainText('FIRST SAY WHAT WENT WRONG');
+  await page.keyboard.type('Sulik cannot be bought off');
+  await expect(what).toHaveValue('Sulik cannot be bought off');
+  await expect(page.locator('#terminal-body .big')).toHaveText('Problem report');
+
+  // ENTER goes on there: the project's own form, its title like every report's, its fields filled in.
+  const url = await nextIssue(page, () => page.keyboard.press('Enter'));
   expect(`${url.origin}${url.pathname}`).toBe('https://github.com/Daniel-Vaz/overseer-console/issues/new');
-  expect(url.searchParams.get('title')).toBe('[Fallout 2] Problem: <say what went wrong>');
-  const body = url.searchParams.get('body')!;
-  expect(body.startsWith('### What happened')).toBe(true);
-  expect(body).toContain('| Game | Fallout 2 (fo2) |');
-  expect(body).toMatch(/\| Build \| [0-9a-f]{7}/);
-  await expect(page.locator('.report-status')).toContainText('OPENED ON GITHUB IN A NEW TAB');
+  expect(url.searchParams.get('template')).toBe('problem.yml');
+  expect(url.searchParams.get('title')).toBe('[Fallout 2] Problem: Sulik cannot be bought off');
+  expect(url.searchParams.get('what')).toBe('Sulik cannot be bought off');
+  const known = url.searchParams.get('report')!;
+  expect(known).toContain('| Game | Fallout 2 (fo2) |');
+  expect(known).toMatch(/\| Build \| [0-9a-f]{7}/);
+  await expect(page.locator('.report-status')).toContainText('OPENED ON GITHUB IN A NEW TAB. LOOK IT OVER');
 
   // Saved as a file, the same report.
   const download = page.waitForEvent('download');
@@ -195,4 +205,22 @@ test("the console's own problem report says what it holds, and the fault a game 
   await page.locator('.menu button', { hasText: 'Leave out the last fault' }).click();
   await expect(sheet).not.toContainText('Last fault');
   await expect(page.locator('.menu button', { hasText: 'Leave out the last fault' })).toHaveCount(0);
+
+  // It has no words of its own then, and asks for the player's first; asked again, it goes without them.
+  await page.keyboard.press('o');
+  const what = page.getByLabel('What went wrong');
+  await expect(what).toBeFocused();
+  await expect(page.getByRole('status')).toContainText('First say what went wrong');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('heading', { name: 'Problem report' })).toBeVisible();
+  const bare = await nextIssue(page, () => page.keyboard.press('o'));
+  expect(bare.searchParams.get('title')).toBe('[Console] Problem');
+  expect(bare.searchParams.get('what')).toBe('');
+  // Said beforehand, it does not ask.
+  await page.keyboard.press('w');
+  await page.keyboard.type('No sound on the console');
+  await page.keyboard.press('Enter');
+  await expect(what).not.toBeFocused();
+  const said = await nextIssue(page, () => page.keyboard.press('Enter'));
+  expect(said.searchParams.get('title')).toBe('[Console] Problem: No sound on the console');
 });

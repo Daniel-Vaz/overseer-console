@@ -5,10 +5,11 @@
  * visited map. What SAVE.DAT says is read by savefile.ts; earlier versions of
  * a slot are kept by storage/history.ts.
  */
-import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
+import { strFromU8, strToU8, unzipSync, type Zippable } from 'fflate';
 import { GAMES, gameDef, type GameId } from './games';
 import { openGameData } from './gamedata';
 import { sections } from './gamefacts';
+import { packZip } from './packing';
 import { SAVE_PREFIX, isSaveData, parseCharacter, parseSaveHeader, saveLayoutOf, saveMapFiles, slotOf, slotPrefix, type Character } from './savefile';
 import { addonList, addonsMissing, parseSaveMeta, saveMetaPath } from './savemeta';
 import { countVersions, eraseSlot, replaceSlot, type VersionCause } from './storage/history';
@@ -50,10 +51,19 @@ async function saveEntries(game: GameId, slot?: number): Promise<OverlayEntry[]>
   return entries.filter((entry) => !entry.deleted && entry.data && slotOf(entry.key) !== null);
 }
 
+/** The language the names in a game's saves are in, where the game is there to say it. */
+export async function saveLanguage(game: GameId): Promise<string | undefined> {
+  return (await openGameData(game).catch(() => null))?.language;
+}
+
 /** Every slot that holds something, in slot order. */
 export async function listSaves(game: GameId): Promise<SaveSlot[]> {
   const bySlot = new Map<number, OverlayEntry[]>();
-  const [entries, versions] = await Promise.all([saveEntries(game), countVersions(game).catch(() => new Map<number, number>())]);
+  const [entries, versions, language] = await Promise.all([
+    saveEntries(game),
+    countVersions(game).catch(() => new Map<number, number>()),
+    saveLanguage(game),
+  ]);
   for (const entry of entries) {
     const slot = slotOf(entry.key)!;
     let list = bySlot.get(slot);
@@ -64,7 +74,7 @@ export async function listSaves(game: GameId): Promise<SaveSlot[]> {
   const slots: SaveSlot[] = [];
   for (const [slot, entries] of bySlot) {
     const main = entries.find((entry) => isSaveData(entry.key));
-    const header = main?.data ? parseSaveHeader(main.data) : null;
+    const header = main?.data ? parseSaveHeader(main.data, language) : null;
     slots.push({
       slot,
       valid: header !== null,
@@ -103,13 +113,14 @@ export interface SaveBrief {
 
 /**
  * Describes every readable save from its SAVE.DAT alone. Unlike listSaves
- * this leaves the map files, most of a save's bulk, on disk.
+ * this leaves the map files, most of a save's bulk, on disk. The language
+ * matters only to whoever shows the names.
  */
-export async function briefSaves(game: GameId): Promise<SaveBrief[]> {
+export async function briefSaves(game: GameId, language?: string): Promise<SaveBrief[]> {
   const keys = (await listOverlayKeys(game, SAVE_PREFIX)).filter(isSaveData);
   const briefs: SaveBrief[] = [];
   for (const entry of await Promise.all(keys.map((key) => readOverlay(game, key)))) {
-    const header = entry ? parseSaveHeader(entry.data!) : null;
+    const header = entry ? parseSaveHeader(entry.data!, language) : null;
     if (!entry || !header) continue;
     const { thumbnail: _thumbnail, ...summary } = header;
     briefs.push({ slot: slotOf(entry.key)!, savedAt: entry.mtime, level: parseCharacter(entry.data!, gameDef(game).engine.id)?.level, ...summary });
@@ -188,13 +199,15 @@ interface ArchiveInfo {
 /** No set of saved games comes near this; an archive that claims more is not one. */
 const MAX_ARCHIVE_BYTES = 512 << 20;
 
-function zipEntries(game: GameId, entries: OverlayEntry[], withTimes = false): Uint8Array {
+function zipEntries(game: GameId, entries: OverlayEntry[], withTimes = false): Promise<Uint8Array> {
   const files: Zippable = {};
   const info: ArchiveInfo = { version: 1, game, times: {} };
   for (const entry of entries) {
     // "data/SAVEGAME/SLOT01/SAVE.DAT" -> "SAVEGAME/SLOT01/SAVE.DAT"
     const inside = entry.path.replace(/\\/g, '/').split('/').slice(1).join('/');
-    files[inside] = [entry.data!, { mtime: entry.mtime }];
+    // Fallout 2 compresses a save's maps itself. Doing it again takes ten times as long and gains nothing.
+    const packed = entry.data![0] === 0x1f && entry.data![1] === 0x8b;
+    files[inside] = [entry.data!, { mtime: entry.mtime, level: packed ? 0 : 6 }];
     info.times[`${slotOf(entry.key)}/${entry.key.replace(/^data\/savegame\/slot\d+\//, '')}`] = entry.mtime;
   }
   files['README.txt'] = strToU8(
@@ -202,7 +215,7 @@ function zipEntries(game: GameId, entries: OverlayEntry[], withTimes = false): U
       'To use them in a desktop install, copy the SLOTnn folders into the game\'s data\\SAVEGAME folder.\r\n',
   );
   if (withTimes) files[ARCHIVE_INFO] = strToU8(JSON.stringify(info));
-  return zipSync(files, { level: 6 });
+  return packZip(files);
 }
 
 /**
@@ -210,7 +223,7 @@ function zipEntries(game: GameId, entries: OverlayEntry[], withTimes = false): U
  * archive can be unpacked straight into a desktop install (data/SAVEGAME).
  */
 export async function exportSaves(game: GameId, slot?: number): Promise<Blob> {
-  const zipped = zipEntries(game, await saveEntries(game, slot));
+  const zipped = await zipEntries(game, await saveEntries(game, slot));
   return new Blob([zipped.buffer as ArrayBuffer], { type: 'application/zip' });
 }
 
@@ -223,7 +236,7 @@ export async function packSlot(game: GameId, slot: number): Promise<{ data: Uint
   const entries = await saveEntries(game, slot);
   const main = entries.find((entry) => isSaveData(entry.key));
   if (!main || !parseSaveHeader(main.data!)) return null;
-  return { data: zipEntries(game, entries, true), savedAt: main.mtime };
+  return { data: await zipEntries(game, entries, true), savedAt: main.mtime };
 }
 
 export interface SaveImport {

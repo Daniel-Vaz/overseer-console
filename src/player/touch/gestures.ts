@@ -193,6 +193,20 @@ export class Gestures {
     this.pointerY = this.clampY(y);
   }
 
+  /** A controller's stick moves the pointer on from where it is. */
+  nudge(dx: number, dy: number): void {
+    if (this.state !== 'idle') return;
+    this.stopGlide();
+    this.moveTo(this.pointerX + dx, this.pointerY + dy);
+  }
+
+  /** Brings the pointer in from the edge of the picture, if it is there. `inset`: how far. */
+  offEdge(inset: number): void {
+    if (this.state !== 'idle') return;
+    const within = (at: number, size: number) => Math.min(size - 1 - inset, Math.max(inset, at));
+    this.moveTo(within(this.pointerX, this.width), within(this.pointerY, this.height));
+  }
+
   down(id: number, x: number, y: number, now: number): void {
     const finger: Finger = { id, startX: x, startY: y, x, y, downAt: now, moved: false };
     this.fingers.set(id, finger);

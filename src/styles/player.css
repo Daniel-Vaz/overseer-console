@@ -157,8 +157,10 @@ body.player {
   cursor: pointer;
 }
 
-.actions button:hover,
-.actions button:focus-visible {
+/* With a controller the one it is on is lit, and not the one a mouse was left over. */
+body:not(.by-pad) .actions button:hover,
+.actions button:focus-visible,
+.actions button.picked {
   background: var(--phosphor);
   color: var(--tube);
   text-shadow: none;
@@ -220,6 +222,8 @@ body.player {
   left: 50%;
   bottom: calc(var(--keys) + clamp(10px, 3vmin, 34px));
   z-index: 15;
+  width: max-content;
+  max-width: 92vw;
   transform: translateX(-50%);
   padding: 0.1em 1.5ch;
   background: rgba(2, 10, 4, 0.82);
@@ -227,7 +231,8 @@ body.player {
   color: var(--phosphor);
   text-shadow: var(--glow);
   text-transform: uppercase;
-  white-space: nowrap;
+  text-align: center;
+  text-wrap: balance;
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.25s;
@@ -238,12 +243,9 @@ body.player {
 }
 
 #toast.bad {
-  max-width: 92vw;
   border-color: var(--alert);
   color: var(--alert);
   text-shadow: 0 0 0.4em rgba(255, 106, 85, 0.5);
-  white-space: normal;
-  text-align: center;
 }
 
 /* ------------------------------------------------------------------ */
@@ -615,8 +617,16 @@ body.keys-open {
   filter: none;
 }
 
-/* The explanation of the touch controls: a table that stays a table on a phone. */
-.readout.touch-help {
+/* The key a controller is on: a frame around it, as pressed and armed keys are filled. */
+.keys-row button.picked {
+  border-color: var(--phosphor-hot);
+  box-shadow:
+    inset 0 0 0 2px var(--phosphor-hot),
+    0 0 0.4em rgba(77, 255, 124, 0.6);
+}
+
+/* The explanation of the touch controls, or a controller's: a table that stays a table on a phone. */
+.readout.controls-help {
   grid-template-columns: max-content minmax(0, 1fr);
   gap: 0 1ch;
   max-width: 66ch;
@@ -625,7 +635,7 @@ body.keys-open {
   text-align: left;
 }
 
-.readout.touch-help dt::after {
+.readout.controls-help dt::after {
   content: '';
   flex: 1 1 auto;
   min-width: 1ch;
@@ -634,30 +644,30 @@ body.keys-open {
   transform: translateY(-0.22em);
 }
 
-.readout.touch-help dd {
+.readout.controls-help dd {
   padding-left: 0;
 }
 
 /* Sideways there is width to spare and no height: two explanations to a line. */
 @media (orientation: landscape) and (min-width: 640px) {
-  .readout.touch-help {
+  .readout.controls-help {
     grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr);
     max-width: 120ch;
   }
 
-  .readout.touch-help dd {
+  .readout.controls-help dd {
     padding-right: 2ch;
   }
 }
 
-.touch-tip {
+.controls-tip {
   margin-top: 0.5em;
   font-size: 0.9em;
 }
 
 @media (max-height: 460px) {
-  .readout.touch-help,
-  .touch-tip {
+  .readout.controls-help,
+  .controls-tip {
     font-size: 0.8em;
   }
 
@@ -673,6 +683,19 @@ body.keys-open {
 
 #terminal .actions + .actions {
   margin-top: 0.6em;
+}
+
+/* How the saves stand with the player's cloud, in the menu. */
+.cloud-line {
+  max-width: 72ch;
+  margin-top: 0.9em;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+
+/* The menu's list of keys is a block of its own under it. */
+.cloud-line + .readout {
+  margin-top: 0.9em;
 }
 
 /* Short choices in a grid (the keys a button of the deck can press). */
@@ -717,10 +740,18 @@ body.picking-key #terminal.centered .body > :first-child {
   white-space: pre;
 }
 
+/* What the player says went wrong, over the report it goes on top of. */
+#terminal .report-what {
+  grid-template-columns: max-content minmax(0, 1fr);
+  width: min(100%, 82ch);
+  margin-top: 0.7em;
+  text-align: left;
+}
+
 /* A problem report, as it will be filed: kept to a box of its own that scrolls, so that its buttons stay in view. */
 .report {
   width: min(100%, 96ch);
-  max-height: min(48vh, 26em);
+  max-height: min(37vh, 26em);
   margin-top: 0.8em;
   padding: 0.3em 1.5ch 0.6em;
   overflow-y: auto;
@@ -745,16 +776,21 @@ body.picking-key #terminal.centered .body > :first-child {
   overflow-wrap: anywhere;
 }
 
+/* Room for the two lines its longer messages take, so that nothing moves when one comes. */
 .report-status {
-  min-height: 1.2em;
+  min-height: 2.7em;
   max-width: 80ch;
 }
 
 /* A phone held sideways: the report takes what the screen has between its title and its buttons. */
 @media (max-height: 460px) {
   .report {
-    max-height: calc(100vh - 12.5em);
+    max-height: calc(100vh - 14.4em);
     margin-top: 0.4em;
+  }
+
+  #terminal .report-what {
+    margin-top: 0.3em;
   }
 
   .report-intro {

@@ -11,8 +11,8 @@
  * inventory spliced in, everything else as the game wrote it, proved by
  * reading the map again.
  */
-import { messages } from '../gamefacts';
 import type { GameData } from '../gamedata';
+import { readWords } from '../words';
 import { listNames, type Catalog } from './catalog';
 import { CRITTER, MapFileError, OBJECT_TYPE, packMap, readMap, unpackMap, type MapFile, type MapObject } from './mapfile';
 import { WriteError, inventoryBytes, usedIds, type Carried, type Companion } from './record';
@@ -101,8 +101,7 @@ export async function readParty(data: GameData, catalog: Catalog, files: SlotFil
 
   const critters = await data.read('proto/critters/critters.lst');
   const names = critters ? listNames(critters) : [];
-  const words = await data.read('text/english/game/pro_crit.msg');
-  const said = words ? messages(words) : new Map<number, string>();
+  const said = await readWords(data, 'pro_crit.msg');
   const found: Member[] = [];
   for (const id of members) {
     // A member is numbered after its prototype, 18000 up (partyMemberAdd); the map's other objects may share

@@ -225,6 +225,36 @@ test('carries saves to another browser through Google Drive', async ({ page, con
   expect([...drive.items.values()].some((item) => item.name === 'SLOT03.zip' && item.trashed)).toBe(true);
 });
 
+test('keeps saves in sync through Google Drive by itself, once told to', async ({ page, context }) => {
+  const drive = new FakeDrive();
+  await standIn(context, drive);
+  await linkConsole(page, drive);
+  const entry = (text: string) => page.locator('.menu li').filter({ hasText: text });
+  await expect(entry('Keep saves in sync')).toContainText('OFF');
+  await page.keyboard.press('s');
+  await expect(entry('Keep saves in sync')).toContainText('ON');
+  await expect(page.locator('.board')).toContainText('IN SYNC');
+
+  await page.goto('#/saves/fo2');
+  await page.locator('input[accept*="zip"]').setInputFiles({ name: 'saves.zip', mimeType: 'application/zip', buffer: saveZip('03', 'before the temple') });
+  await expect.poll(() => drive.paths).toEqual(['/Saves/Fallout 2/SLOT03.zip']);
+
+  // Another device plays on.
+  drive.put('/Saves/Fallout 2/SLOT03.zip', saveZip('03', 'through the temple'), new Date(Date.now() + 60_000).toISOString());
+  drive.put('/Saves/Fallout 2/SLOT05.zip', saveZip('05', 'in klamath'), new Date(Date.now() + 120_000).toISOString());
+  await page.reload();
+  await expect(entry('SLOT 03')).toContainText('through the temple');
+  await expect(entry('SLOT 05')).toContainText('in klamath');
+  await expect(page.getByText('KEPT IN SYNC WITH GOOGLE DRIVE. CHECKED JUST NOW')).toBeVisible();
+
+  // Unlinked, nothing moves any more.
+  await page.goto('#/settings/cloud');
+  await page.keyboard.press('u');
+  await page.keyboard.press('y');
+  await page.goto('#/');
+  await expect(page.getByText('NOTHING IS UPLOADED')).toBeVisible();
+});
+
 test('says so when Google has ended the link', async ({ page, context }) => {
   const drive = new FakeDrive();
   await standIn(context, drive);

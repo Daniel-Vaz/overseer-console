@@ -5,9 +5,10 @@
   import Field from '../components/Field.svelte';
   import Glyph from '../components/Glyph.svelte';
   import Menu from '../components/Menu.svelte';
-  import { stamp } from '../format';
+  import { ago, stamp } from '../format';
   import { sfx } from '../sfx';
   import { consoleState as sys } from '../state.svelte';
+  import { syncItem, syncState } from '../sync';
   import type { MenuItem } from '../types';
 
   let { go }: { go: (path: string) => void } = $props();
@@ -33,6 +34,7 @@
   const key = $derived(appKey.trim().toLowerCase());
   /** Another cloud the console is linked to: one at a time. */
   const other = $derived(sys.cloud.linked && sys.cloud.id !== 'dropbox' ? sys.cloud : null);
+  const sync = $derived(sys.syncing ? syncState() : null);
 
   onMount(() => {
     sys.hints = [
@@ -83,7 +85,7 @@
       sfx.deny();
     }
     busy = false;
-    sys.refreshCloud();
+    sys.cloudChanged();
   }
 
   async function unlinkNow(): Promise<void> {
@@ -94,7 +96,7 @@
     view = 'main';
     selected = 0;
     busy = false;
-    sys.refreshCloud();
+    sys.setCloudSync(false);
     message = revoked
       ? { text: 'Unlinked. Dropbox has cancelled the access the console had.' }
       : {
@@ -108,11 +110,13 @@
   function storeFolder(which: 'gamesFolder' | 'savesFolder'): void {
     try {
       const folder = normaliseFolder(which === 'gamesFolder' ? gamesFolder : savesFolder);
+      const moved = folder !== loadConfig()[which];
       saveConfig({ [which]: folder });
       // Show it as it was understood.
       if (which === 'gamesFolder') gamesFolder = showFolder(folder);
       else savesFolder = showFolder(folder);
       message = null;
+      if (moved && which === 'savesFolder') sys.cloudChanged();
     } catch (err) {
       message = { text: err instanceof Error ? err.message : String(err), bad: true };
       sfx.deny();
@@ -160,6 +164,7 @@
   ]);
 
   const linkedItems = $derived<MenuItem[]>([
+    syncItem(),
     {
       key: '1',
       label: 'Games folder',
@@ -173,7 +178,7 @@
       label: 'Saves folder',
       state: savesFolder,
       icon: 'save',
-      note: 'Where uploaded saves are kept, inside the app folder: one zip per slot, in a folder per game.',
+      note: 'Where your saves are kept, inside the app folder: one zip per slot, in a folder per game.',
       action: () => savesInput?.focus(),
     },
     {
@@ -260,11 +265,19 @@
       <Menu items={linkedItems} label="Dropbox link" bind:selected />
       <div class="prose">
         <h2>Using it</h2>
-        <p>
-          Nothing moves by itself. In <span class="hot">Save archives</span>, a game's list has
-          <span class="hot">Upload to Dropbox</span> and <span class="hot">Fetch from Dropbox</span>: either way a save
-          only replaces an older one.
-        </p>
+        {#if sys.syncing}
+          <p>
+            Saves move by themselves: when the console opens, before a game starts, and after each save. A slot saved on
+            two devices is left as it is until you choose, in <span class="hot">Save archives</span>. Erasing a save here
+            erases it in your Dropbox too, but not on your other devices.
+          </p>
+        {:else}
+          <p>
+            Nothing moves by itself. In <span class="hot">Save archives</span>, a game's list has
+            <span class="hot">Upload to Dropbox</span> and <span class="hot">Fetch from Dropbox</span>: either way a save
+            only replaces an older one. Or have the console see to it with <span class="hot">Keep saves in sync</span>.
+          </p>
+        {/if}
         <p>
           To load a game, put the folder it is installed in, or a zip of it, into the app folder: with Dropbox's own app
           or website (<span class="hot">Apps</span>, then the name of your app), or from this device with
@@ -310,8 +323,19 @@
       <dd class:amber={!link}>{link ? 'LINKED' : 'NOT LINKED'}</dd>
       <dt>Reaches</dt>
       <dd>ONE APP FOLDER</dd>
-      <dt>Moves files</dt>
+      {#if sync}
+        <dt>Saves</dt>
+        <dd class:amber={sync.tone === 'amber'}>{sync.word}</dd>
+        <dt>Checked</dt>
+        <dd>{sys.sync.at ? ago(sys.sync.at) : '...'}</dd>
+        <dt>Moves games</dt>
+      {:else}
+        <dt>Moves files</dt>
+      {/if}
       <dd>WHEN ASKED</dd>
     </dl>
+    {#if sync && sys.sync.error && !sys.sync.busy}
+      <p class="gap amber">{sys.sync.error}</p>
+    {/if}
   </aside>
 </div>

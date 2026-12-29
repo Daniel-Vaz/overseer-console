@@ -29,7 +29,7 @@ export type Layer = { folder: string } | { archive: string };
  * Game data out of folders and archives on disk, looked up in the order
  * given (the engine's: highest first). Plain files come from `root`.
  */
-export async function layeredGameData(game: GameId, root: string, layers: Layer[]): Promise<GameData> {
+export async function layeredGameData(game: GameId, root: string, layers: Layer[], language = 'english'): Promise<GameData> {
   const format = gameDef(game).datFormat;
   const opened: ({ files: Map<string, string> } | { archive: DatArchive; index: Map<string, DatEntry> })[] = [];
   for (const layer of layers) {
@@ -44,6 +44,7 @@ export async function layeredGameData(game: GameId, root: string, layers: Layer[
   return {
     game,
     key: root,
+    language,
     async read(path) {
       for (const layer of opened) {
         if ('files' in layer) {
@@ -73,12 +74,13 @@ export async function folderGameData(game: GameId, folder: string, archives: str
 }
 
 /** Game data made up for a test: files by their path inside the data folder, and plain files beside it. */
-export function madeUpGameData(game: GameId, data: Record<string, Uint8Array>, plain: Record<string, Uint8Array> = {}): GameData {
+export function madeUpGameData(game: GameId, data: Record<string, Uint8Array>, plain: Record<string, Uint8Array> = {}, language = 'english'): GameData {
   const files = new Map(Object.entries(data).map(([path, bytes]) => [key(path), bytes]));
   const beside = new Map(Object.entries(plain).map(([path, bytes]) => [key(path), bytes]));
   return {
     game,
     key: 'made-up',
+    language,
     read: async (path) => files.get(key(path)) ?? null,
     plain: async (path) => beside.get(key(path)) ?? null,
   };

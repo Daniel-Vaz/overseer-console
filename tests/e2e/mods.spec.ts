@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
+import { MOD_RELEASES } from '../../src/lib/mods/releases';
 import { pattern, resurrectionFiles, rpuFiles } from '../mods';
 import { expect, test } from './fixtures';
 import { fakeFallout2Folder, holdReads, openConsole, pickFolder, writeFolder, zipOf } from './helpers';
@@ -205,7 +206,8 @@ test("a mod's menu comes once all it lists is known, so that no entry moves anot
   await pickFolder(page, await fakeFallout2Folder(true));
   await loaded(page);
   await page.goto('#/mods/load');
-  await page.locator('input[accept*="zip"]').setInputFiles(await zipOf(rpuFiles(), 'rpu_v2.4.34.zip'));
+  // Called as its latest release is: an older one has an update offered on its menu.
+  await page.locator('input[accept*="zip"]').setInputFiles(await zipOf(rpuFiles(), MOD_RELEASES.rpu!.file!));
   await expect(page.getByRole('heading', { name: 'Restoration Project' })).toBeVisible({ timeout: 60_000 });
   await loaded(page);
   await page.goto('#/mods');

@@ -83,8 +83,11 @@ export function loadConfig(): DriveConfig {
 }
 
 export function saveConfig(patch: Partial<DriveConfig>): DriveConfig {
-  const config = { ...loadConfig(), ...patch };
+  const before = loadConfig();
+  const config = { ...before, ...patch };
   write(CONFIG_KEY, config);
+  // What was last synced says nothing about the saves in another folder.
+  if (config.savesFolder !== before.savesFolder) write(SYNCED_KEY, null);
   return config;
 }
 

@@ -67,6 +67,11 @@ export class SyntheticMouse {
     return this.buttons !== 0;
   }
 
+  /** Scroll steps still to be sent: a stick held over asks for the next only once the game has taken these. */
+  get scrolling(): number {
+    return this.pendingScroll;
+  }
+
   apply(action: MouseAction): void {
     switch (action.type) {
       case 'move':

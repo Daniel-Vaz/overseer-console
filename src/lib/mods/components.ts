@@ -16,6 +16,7 @@ import { pathKey } from '../storage/manifest';
 import { mountGame } from '../storage/mount';
 import { loadInstall, openInstalled } from '../storage/opfs';
 import { clearOverlay, commitOverlay, readOverlay } from '../storage/overlay';
+import { languageNamed } from '../words';
 import { KNOWN_MODS } from './catalog';
 
 const ORDER = 'mods/mods_order.txt';
@@ -39,6 +40,8 @@ function titleOf(game: GameId, name: string): string {
   const known = gameDef(game).mod?.known;
   const named = known ? KNOWN_MODS[known].components?.[name.toLowerCase()] : undefined;
   if (named) return named;
+  const language = languageNamed(name);
+  if (language) return `In ${language.charAt(0).toUpperCase()}${language.slice(1)}`;
   const words = name.replace(/\.dat$/i, '').replace(/[_-]+/g, ' ').trim();
   return words.charAt(0).toUpperCase() + words.slice(1);
 }

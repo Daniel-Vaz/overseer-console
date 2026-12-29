@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build and test
+    name: Build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -50,33 +50,65 @@ jobs:
           # Project sites are served from /<repository>/.
           BASE_PATH: /${{ github.event.repository.name }}/
 
-      - name: Install the test browsers
-        run: npx playwright install --with-deps chromium firefox webkit
-
-      # The tests that play the games need game data and are skipped here.
-      - name: Browser tests (Chromium, Firefox, WebKit)
-        run: npm run test:e2e
-        env:
-          BASE_PATH: /${{ github.event.repository.name }}/
-          PW_BROWSERS: chromium,firefox,webkit
-
-      - name: Keep the test report
-        if: failure()
+      - name: Hand the site to the browser tests
         uses: actions/upload-artifact@v7
         with:
-          name: test-results
-          path: test-results
-          retention-days: 7
+          name: site
+          path: dist
+          retention-days: 1
 
-      - name: Upload the site
+      - name: Hand the site to GitHub Pages
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v5
         with:
           path: dist
 
+  # One machine for each browser, side by side.
+  browser:
+    name: Test in ${{ matrix.browser }}
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Take the built site
+        uses: actions/download-artifact@v8
+        with:
+          name: site
+          path: dist
+
+      - name: Install the browser
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+
+      # The tests that play the games need game data and are skipped here.
+      - name: Browser tests
+        run: npm run test:e2e
+        env:
+          BASE_PATH: /${{ github.event.repository.name }}/
+          PW_BROWSERS: ${{ matrix.browser }}
+
+      - name: Keep the test report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-${{ matrix.browser }}
+          path: test-results
+          retention-days: 7
+
   deploy:
     name: Deploy to GitHub Pages
-    needs: build
+    needs: [build, browser]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:

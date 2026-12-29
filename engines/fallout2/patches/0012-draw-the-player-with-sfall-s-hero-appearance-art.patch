@@ -635,7 +635,7 @@ index c4b5827..82fe3b8 100644
              170,
              640,
 diff --git a/src/critter.cc b/src/critter.cc
-index b802d48..4151a3a 100644
+index d28b67c..3dcc279 100644
 --- a/src/critter.cc
 +++ b/src/critter.cc
 @@ -32,6 +32,7 @@
@@ -646,7 +646,7 @@ index b802d48..4151a3a 100644
  #include "sfall_object_name.h"
  #include "sfall_script_hooks.h"
  #include "skill.h"
-@@ -1071,7 +1072,12 @@ int gcdLoad(const char* path)
+@@ -1072,7 +1073,12 @@ int gcdLoad(const char* path)
      proto->critter.data.experience = 0;
      proto->critter.data.killType = KILL_TYPE_MAN;
  
@@ -659,7 +659,7 @@ index b802d48..4151a3a 100644
      return 0;
  }
  
-@@ -1138,6 +1144,9 @@ int gcdSave(const char* path)
+@@ -1139,6 +1145,9 @@ int gcdSave(const char* path)
          return -1;
      }
  
@@ -745,7 +745,7 @@ index fd531b5..1988e0d 100644
          scriptPredefinedError(program, "obj_art_fid", SCRIPT_ERROR_OBJECT_IS_NULL);
      }
 diff --git a/src/inventory.cc b/src/inventory.cc
-index f15fd38..2e77074 100644
+index 714797e..aac727b 100644
 --- a/src/inventory.cc
 +++ b/src/inventory.cc
 @@ -47,6 +47,7 @@
@@ -768,7 +768,7 @@ index f15fd38..2e77074 100644
      WeaponAnimation animationCode = WeaponAnimation::None;
      Object* itemInHand = activeHand == HAND_RIGHT ? rightHandItem : leftHandItem;
      if (itemInHand != nullptr) {
-@@ -4014,6 +4020,9 @@ int inventoryEquipFunc(Object* critter, Object* item, Hand handIndex, bool anima
+@@ -4013,6 +4019,9 @@ int inventoryEquipFunc(Object* critter, Object* item, Hand handIndex, bool anima
          }
  
          if (critter == gDude) {
@@ -824,7 +824,7 @@ index cb1707b..7dce3e6 100644
                      sfall_gl_scr_exec_start_proc();
                      // SFALL: Call "after loading" event
 diff --git a/src/object.cc b/src/object.cc
-index c72dd48..10d7ecf 100644
+index 94f1453..8c6f22b 100644
 --- a/src/object.cc
 +++ b/src/object.cc
 @@ -30,6 +30,7 @@
@@ -835,7 +835,7 @@ index c72dd48..10d7ecf 100644
  #include "svga.h"
  #include "text_object.h"
  #include "tile.h"
-@@ -3739,7 +3740,10 @@ int _obj_save_dude(File* stream)
+@@ -3776,7 +3777,10 @@ int _obj_save_dude(File* stream)
      gDude->flags &= ~OBJECT_NO_SAVE;
      gDude->sid = -1;
  

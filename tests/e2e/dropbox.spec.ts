@@ -1,10 +1,22 @@
 import type { BrowserContext, Page } from '@playwright/test';
-import { zipSync } from 'fflate';
+import { unzipSync, zipSync } from 'fflate';
 import { FakeDropbox } from '../fake-dropbox';
 import { expect, test as base } from './fixtures';
 import { MOD_RELEASES, type ZipRelease } from '../../src/lib/mods/releases';
 import { ettuFiles } from '../ettu';
-import { fakeEttuZip, fakeFallout1Folder, fakeFallout2Folder, fakeSaveDat, openConsole, pickFolder, sizedZip } from './helpers';
+import {
+  fakeEttuZip,
+  fakeFallout1Folder,
+  fakeFallout2Folder,
+  fakeSaveDat,
+  inProgress,
+  launch,
+  openConsole,
+  pause,
+  pickFolder,
+  sizedZip,
+  waitForPicture,
+} from './helpers';
 
 /**
  * WebKit sends the requests of a page that a service worker controls straight
@@ -22,11 +34,17 @@ const test = base.extend({
  * The console linked to a Dropbox that is not there: every request to the
  * three Dropbox hosts is answered by tests/fake-dropbox.ts.
  */
-async function standIn(context: BrowserContext, dropbox: FakeDropbox, line: { downloadMs: number } = { downloadMs: 0 }): Promise<void> {
+async function standIn(
+  context: BrowserContext,
+  dropbox: FakeDropbox,
+  line: { downloadMs?: number; listing?: Promise<void> | null; down?: boolean } = {},
+): Promise<void> {
   await context.route(/^https:\/\/(www\.dropbox\.com|api\.dropboxapi\.com|content\.dropboxapi\.com)\//, async (route) => {
     const request = route.request();
+    if (line.down) return route.abort();
     // A slow line, where a test wants to act while something is still on its way.
     if (line.downloadMs && request.url().includes('/files/download')) await new Promise((resolve) => setTimeout(resolve, line.downloadMs));
+    if (line.listing && request.url().includes('/files/list_folder')) await line.listing;
     const answer = dropbox.handle({ method: request.method(), url: request.url(), headers: request.headers(), body: request.postDataBuffer() });
     await route.fulfill({ status: answer.status, headers: answer.headers, body: typeof answer.body === 'string' ? answer.body : Buffer.from(answer.body) });
   });
@@ -42,8 +60,8 @@ async function codeFromDropbox(page: Page, context: BrowserContext): Promise<str
   return code;
 }
 
-async function linkConsole(page: Page, context: BrowserContext, dropbox: FakeDropbox): Promise<void> {
-  await openConsole(page, 'settings/cloud/dropbox');
+async function linkConsole(page: Page, context: BrowserContext, dropbox: FakeDropbox, settings: Record<string, unknown> = {}): Promise<void> {
+  await openConsole(page, 'settings/cloud/dropbox', settings);
   await page.getByLabel('App key').fill(dropbox.appKey);
   await page.getByLabel('App key').press('Escape');
   await expect(page.locator('.menu li').nth(1).locator('button')).toBeEnabled();
@@ -280,6 +298,371 @@ test('says so when Dropbox has cancelled the link', async ({ page, context }) =>
   await expect(page.getByRole('status')).toContainText('Dropbox no longer accepts this link');
   await expect(page.locator('.menu li').filter({ hasText: 'Keep saves in your cloud' })).toContainText('NOT LINKED');
 });
+
+// ---------------------------------------------------------------------
+// Saves kept in sync by the console itself
+// ---------------------------------------------------------------------
+
+/** A time as Dropbox writes it, so many minutes from now. */
+const minutesFromNow = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString().slice(0, 19) + 'Z';
+
+/** What another device has saved in a slot of Fallout 2, there for its console to have sent. */
+function fromElsewhere(dropbox: FakeDropbox, slot: string, description: string, minutes: number): void {
+  dropbox.put(`/Saves/Fallout 2/SLOT${slot}.zip`, saveZip(slot, description), minutesFromNow(minutes));
+}
+
+/** What the save in a zip in Dropbox is called. */
+function inDropbox(dropbox: FakeDropbox, slot: string): string | undefined {
+  const file = dropbox.files.get(`/saves/fallout 2/slot${slot}.zip`);
+  if (!file) return undefined;
+  const data = Object.entries(unzipSync(file.data)).find(([name]) => name.endsWith('SAVE.DAT'))![1];
+  return String.fromCharCode(...data.subarray(0x3d, data.indexOf(0, 0x3d)));
+}
+
+async function restoreHere(page: Page, slot: string, description: string): Promise<void> {
+  await page.locator('input[accept*="zip"]').setInputFiles({ name: 'saves.zip', mimeType: 'application/zip', buffer: saveZip(slot, description) });
+}
+
+const entry = (page: Page, text: string) => page.locator('.menu li').filter({ hasText: text });
+
+test('keeps saves in sync through Dropbox by itself, once told to', async ({ page, context }) => {
+  const dropbox = new FakeDropbox();
+  await standIn(context, dropbox);
+  await linkConsole(page, context, dropbox);
+
+  // Not before.
+  await expect(entry(page, 'Keep saves in sync')).toContainText('OFF');
+  await page.goto('#/saves/fo2');
+  await restoreHere(page, '03', 'before the temple');
+  await expect(entry(page, 'SLOT 03')).toContainText('before the temple');
+  await expect(entry(page, 'Upload to Dropbox')).toBeVisible();
+  expect(dropbox.files.size).toBe(0);
+
+  await page.goto('#/settings/cloud');
+  await page.keyboard.press('s');
+  await expect(entry(page, 'Keep saves in sync')).toContainText('ON');
+  await expect(page.locator('.board')).toContainText('IN SYNC');
+  expect(inDropbox(dropbox, '03')).toBe('before the temple');
+
+  // What is saved here goes there, and what another device saved comes here as the console opens.
+  await page.goto('#/saves/fo2');
+  await expect(page.getByText('KEPT IN SYNC WITH DROPBOX. CHECKED JUST NOW')).toBeVisible();
+  await expect(entry(page, 'Upload to Dropbox')).toHaveCount(0);
+  await restoreHere(page, '04', 'in the temple');
+  await expect.poll(() => inDropbox(dropbox, '04')).toBe('in the temple');
+  fromElsewhere(dropbox, '03', 'through the temple', 60);
+  fromElsewhere(dropbox, '05', 'in klamath', 61);
+  await page.goto('#/');
+  await page.reload();
+  await expect(page.getByText('SAVES ARE KEPT IN SYNC WITH YOUR OWN DROPBOX')).toBeVisible();
+  await expect(page.locator('.board')).toContainText(/Cloud\s*IN SYNC/);
+  await expect(entry(page, 'Save archives')).toContainText('3 SAVES');
+  await page.goto('#/saves/fo2');
+  await expect(entry(page, 'SLOT 03')).toContainText('through the temple');
+  await expect(entry(page, 'SLOT 05')).toContainText('in klamath');
+
+  // What came in took the place of a save that is one roll back away, and the roll back goes out again.
+  await page.keyboard.press('3');
+  await page.keyboard.press('v');
+  await expect(page.locator('.menu li').first()).toContainText('before the temple');
+  await expect(page.locator('.menu-note')).toContainText('Replaced by a save fetched from Dropbox');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('y');
+  await expect.poll(() => inDropbox(dropbox, '03')).toBe('before the temple');
+
+  // Erased here, it is erased there and stays so.
+  await page.goto('#/saves/fo2/5');
+  await expect(entry(page, 'Erase this save')).toBeVisible();
+  await page.keyboard.press('d');
+  await expect(page.getByText('Its copy in your Dropbox is erased as well.')).toBeVisible();
+  await page.keyboard.press('y');
+  await expect(page.getByText('SLOT 05 erased, here and in Dropbox.')).toBeVisible();
+  expect(inDropbox(dropbox, '05')).toBeUndefined();
+  await page.keyboard.press('u');
+  await expect(page.getByText('Nothing has changed since Dropbox was last looked at.')).toBeVisible();
+  await expect(entry(page, 'SLOT 05')).toHaveCount(0);
+
+  // Another folder is another set of saves; and unlinking ends it.
+  await page.goto('#/settings/cloud');
+  await page.getByLabel('Saves folder').fill('/Backups');
+  await page.getByLabel('Saves folder').press('Enter');
+  await expect.poll(() => [...dropbox.files.values()].map((file) => file.path).filter((path) => path.startsWith('/Backups'))).toHaveLength(2);
+  await page.keyboard.press('u');
+  await page.keyboard.press('y');
+  await expect(page.getByText('Unlinked. Dropbox has cancelled the access the console had.')).toBeVisible();
+  await page.goto('#/');
+  await expect(page.getByText('NOTHING IS UPLOADED')).toBeVisible();
+  await expect(page.locator('.board')).not.toContainText('Cloud');
+});
+
+test('a slot saved on two devices waits until the player has chosen, and neither save is lost', async ({ page, context }) => {
+  const dropbox = new FakeDropbox();
+  const line: { listing?: Promise<void> | null } = {};
+  await standIn(context, dropbox, line);
+  await linkConsole(page, context, dropbox);
+  await page.keyboard.press('s');
+  await page.goto('#/saves/fo2');
+  for (const slot of ['03', '04']) {
+    await restoreHere(page, slot, 'shared');
+    await expect.poll(() => inDropbox(dropbox, slot)).toBe('shared');
+  }
+
+  // Both devices play on from there. This one is told only once it is back.
+  await page.goto('about:blank');
+  for (const slot of ['03', '04']) fromElsewhere(dropbox, slot, 'on the train', 30);
+  await openConsole(page, 'saves/fo2');
+  await expect(entry(page, 'SLOT 03')).toContainText('on the train');
+  await page.evaluate(() => localStorage.setItem('overseer-console:settings', JSON.stringify({ ...JSON.parse(localStorage.getItem('overseer-console:settings')!), cloudSync: false })));
+  await page.reload();
+  for (const slot of ['03', '04']) {
+    await restoreHere(page, slot, 'at home');
+    await expect(page.getByText(`SLOT ${slot} ALREADY HOLDS A SAVE.`)).toBeVisible();
+    await page.keyboard.press('y');
+    await expect(entry(page, `SLOT ${slot}`)).toContainText('at home');
+    fromElsewhere(dropbox, slot, 'on the train again', 90);
+  }
+  await page.goto('#/settings/cloud');
+  await page.keyboard.press('s');
+  await expect(page.locator('.board')).toContainText('2 TO CHOOSE');
+  await page.goto('#/');
+  await expect(entry(page, 'Save archives')).toContainText('2 TO CHOOSE');
+  await page.goto('#/saves/fo2');
+  await expect(entry(page, 'SLOT 03')).toContainText('at home');
+  expect(inDropbox(dropbox, '03')).toBe('on the train again');
+
+  await page.keyboard.press('d');
+  await expect(page.getByText('SLOT 03 WAS SAVED HERE AND ON ANOTHER DEVICE.')).toBeVisible();
+  await expect(entry(page, 'Here:')).toContainText('at home');
+  await expect(entry(page, 'In Dropbox:')).toContainText('on the train again');
+  // ESC decides nothing.
+  await page.keyboard.press('Escape');
+  await expect(entry(page, 'Choose for 2 slots')).toBeVisible();
+  await page.keyboard.press('d');
+  await expect(entry(page, 'In Dropbox:')).toContainText('on the train again');
+  // Settled is settled, however long Dropbox takes to be looked at again.
+  let answer = () => {};
+  line.listing = new Promise((resolve) => (answer = resolve));
+  await page.keyboard.press('h');
+  await expect(page.getByText('SLOT 03 keeps the save made here, and Dropbox has it now.')).toBeVisible();
+  await expect(entry(page, 'Choose for SLOT 04')).toBeVisible();
+  await expect.poll(() => inDropbox(dropbox, '03')).toBe('at home');
+  await expect(entry(page, 'SLOT 03')).toContainText('at home');
+  line.listing = null;
+  answer();
+
+  await page.keyboard.press('d');
+  await expect(page.getByText('SLOT 04 WAS SAVED HERE AND ON ANOTHER DEVICE.')).toBeVisible();
+  await expect(entry(page, 'In Dropbox:')).toContainText('on the train again');
+  await page.keyboard.press('c');
+  await expect(page.getByText('SLOT 04 now holds the save from Dropbox.')).toBeVisible();
+  await expect(entry(page, 'SLOT 04')).toContainText('on the train again');
+  await expect(entry(page, 'SAVED ON TWO DEVICES')).toHaveCount(0);
+
+  // The one not chosen is an earlier version of its slot, either way.
+  await page.keyboard.press('3');
+  await page.keyboard.press('v');
+  await expect(page.locator('.menu li').first()).toContainText('on the train again');
+  await expect(page.locator('.menu-note')).toContainText('Made on another device, and not the one you kept');
+  await page.goto('#/saves/fo2/4');
+  await expect(entry(page, 'Earlier versions')).toBeVisible();
+  await page.keyboard.press('v');
+  await expect(entry(page, 'at home')).toBeVisible();
+});
+
+test('erasing the save of a slot saved on two devices leaves the slot to the other', async ({ page, context }) => {
+  const dropbox = new FakeDropbox();
+  const line = { down: false };
+  await standIn(context, dropbox, line);
+  await linkConsole(page, context, dropbox);
+  await page.goto('#/saves/fo2');
+  await restoreHere(page, '03', 'at home');
+  await expect(entry(page, 'SLOT 03')).toContainText('at home');
+  fromElsewhere(dropbox, '03', 'on the train', 90);
+  await page.goto('#/settings/cloud');
+  await page.keyboard.press('s');
+  await expect(page.locator('.board')).toContainText('1 TO CHOOSE');
+
+  const eraseIt = async () => {
+    await page.keyboard.press('3');
+    await page.keyboard.press('d');
+    await expect(page.getByText('It is kept as an earlier version of the slot. The save your Dropbox holds in this slot takes its place.')).toBeVisible();
+    await page.keyboard.press('y');
+  };
+  await page.goto('#/saves/fo2');
+  await expect(entry(page, 'Choose for SLOT 03')).toBeVisible();
+
+  // The other is out of reach: nothing is erased for nothing.
+  line.down = true;
+  await eraseIt();
+  await expect(page.getByText('Could not reach Dropbox. Check the connection and try again.').first()).toBeVisible({ timeout: 30_000 });
+  await expect(entry(page, 'Sync with Dropbox now')).toContainText('NOT REACHED', { timeout: 30_000 });
+  await expect(entry(page, 'Choose for SLOT 03')).toBeVisible();
+  await expect(entry(page, '[3]')).toContainText('at home');
+
+  line.down = false;
+  await eraseIt();
+  await expect(page.getByText('SLOT 03 now holds the save from Dropbox. The one that was here is kept as an earlier version of the slot.')).toBeVisible();
+  await expect(entry(page, 'SLOT 03')).toContainText('on the train');
+  await expect(entry(page, 'SAVED ON TWO DEVICES')).toHaveCount(0);
+  expect(inDropbox(dropbox, '03')).toBe('on the train');
+
+  await page.keyboard.press('3');
+  await page.keyboard.press('v');
+  await expect(page.locator('.menu li').first()).toContainText('at home');
+});
+
+test('a game does not start from an older save while a later one is on its way', async ({ page, context }) => {
+  const dropbox = new FakeDropbox();
+  const line: { listing?: Promise<void> | null } = {};
+  await standIn(context, dropbox, line);
+  await linkConsole(page, context, dropbox);
+  await page.keyboard.press('s');
+  await page.goto('#/fo2');
+  await pickFolder(page, await fakeFallout2Folder(true));
+  await expect(page.getByText('HOLODISK LOADED', { exact: true })).toBeVisible();
+  await page.goto('#/saves/fo2');
+  await restoreHere(page, '03', 'before the temple');
+  await expect.poll(() => inDropbox(dropbox, '03')).toBe('before the temple');
+
+  // Dropbox takes its time. ESC stays here; the player need not wait either.
+  let answer = () => {};
+  line.listing = new Promise((resolve) => (answer = resolve));
+  fromElsewhere(dropbox, '05', 'in klamath', 60);
+  await page.goto('#/');
+  await page.reload();
+  await expect(entry(page, 'Continue')).toContainText('SLOT 03');
+  await page.keyboard.press('c');
+  await expect(page.getByText('LOOKING FOR LATER SAVES IN YOUR DROPBOX')).toBeVisible();
+  await expect(entry(page, 'Start without waiting')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(entry(page, 'Continue')).toContainText('SLOT 03');
+
+  await page.keyboard.press('c');
+  await expect(page.getByText('LOOKING FOR LATER SAVES IN YOUR DROPBOX')).toBeVisible();
+  answer();
+  await expect(page.getByText('A LATER SAVE HAS COME FROM YOUR DROPBOX.')).toBeVisible();
+  await expect(entry(page, 'Continue from SLOT 05')).toBeVisible();
+  await expect(entry(page, 'Play SLOT 03 all the same')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await page.waitForURL(/play\.html\?game=fo2&slot=5$/);
+
+  // Looked at a moment ago, the cloud is not in the way.
+  await openConsole(page, 'saves/fo2/3');
+  await expect(entry(page, 'Load this save')).toBeVisible();
+  await expect(page.locator('.lamp', { hasText: 'LINK' })).toHaveAttribute('title', /in sync/);
+  await page.keyboard.press('l');
+  await page.waitForURL(/play\.html\?game=fo2&slot=3$/);
+});
+
+test('says so when Dropbox cannot be reached, and catches up once it can', async ({ page, context }) => {
+  const dropbox = new FakeDropbox();
+  const line = { down: false };
+  await standIn(context, dropbox, line);
+  await linkConsole(page, context, dropbox);
+  await page.keyboard.press('s');
+  await expect(page.locator('.board')).toContainText('IN SYNC');
+  await page.goto('#/saves/fo2');
+  line.down = true;
+  await restoreHere(page, '03', 'before the temple');
+  await expect(page.getByText('NOT IN SYNC WITH DROPBOX')).toBeVisible({ timeout: 30_000 });
+  await expect(entry(page, 'Sync with Dropbox now')).toContainText('NOT REACHED');
+  // Everything else goes on.
+  await expect(entry(page, 'SLOT 03')).toContainText('before the temple');
+  line.down = false;
+  await page.keyboard.press('u');
+  await expect(page.getByText('1 save sent.')).toBeVisible();
+  expect(inDropbox(dropbox, '03')).toBe('before the temple');
+
+  // Ended from Dropbox's side, it says that instead, and can be told to leave it.
+  dropbox.disconnectApp();
+  await page.goto('#/');
+  await page.reload();
+  await expect(page.getByText('YOUR CLOUD HAS ENDED THE LINK, SO SAVES ARE NO LONGER SYNCED.')).toBeVisible();
+  await page.goto('#/settings');
+  await expect(entry(page, 'Cloud link')).toContainText('LINK ENDED');
+  await page.goto('#/settings/cloud');
+  await page.keyboard.press('s');
+  await page.goto('#/');
+  await expect(page.getByText('NOTHING IS UPLOADED')).toBeVisible();
+});
+
+/** With your own copies of the games, as in game.spec.ts: FO1_DIR and FO2_DIR. */
+for (const game of [
+  { id: 'fo1', title: 'Fallout', dir: process.env.FO1_DIR },
+  { id: 'fo2', title: 'Fallout 2', dir: process.env.FO2_DIR },
+] as const) {
+  test(`${game.title}: each save goes to Dropbox as the game makes it`, async ({ page, context }) => {
+    test.skip(!game.dir, `set ${game.id.toUpperCase()}_DIR to your ${game.title} folder to run this`);
+    test.setTimeout(600_000);
+    const faults: string[] = [];
+    page.on('pageerror', (error) => faults.push(error.message));
+    const dropbox = new FakeDropbox();
+    const line = { down: false };
+    await standIn(context, dropbox, line);
+    await linkConsole(page, context, dropbox, { skipIntro: true });
+    await page.keyboard.press('s');
+    await page.goto(`#/${game.id}`);
+    await pickFolder(page, game.dir!);
+    await expect(page.getByText('HOLODISK LOADED', { exact: true })).toBeVisible({ timeout: 300_000 });
+
+    const quickSave = () => dropbox.files.get(`/saves/${game.title.toLowerCase()}/slot07.zip`);
+    const attach = async (name: string) => {
+      const path = test.info().outputPath(`${name.replace(/\W+/g, '-')}.png`);
+      await page.screenshot({ path });
+      await test.info().attach(name, { path, contentType: 'image/png' });
+    };
+    // A new game with the first ready-made character, past the opening movie.
+    await launch(page, 'Begin simulation', '1');
+    await waitForPicture(page, 5000);
+    await page.keyboard.press('n');
+    await pause(page, 4500);
+    await page.keyboard.press('t');
+    await pause(page, 6000);
+    await page.keyboard.press('Escape');
+    await expect.poll(() => inProgress(page), { timeout: 120_000, intervals: [1000] }).toBe(true);
+    await pause(page, 5000);
+
+    await page.keyboard.press('F6');
+    await expect(page.locator('#toast')).toHaveText('QUICK SAVED IN SLOT 07', { timeout: 30_000 });
+    await expect.poll(() => quickSave()?.rev, { timeout: 30_000 }).toBeTruthy();
+    const first = quickSave()!;
+    await page.keyboard.press('F9');
+    await expect(page.getByText('Saves are in DROPBOX. Last sent JUST NOW')).toBeVisible();
+    await attach(`${game.title}: the menu`);
+    await page.keyboard.press('r');
+
+    // The line is down: the game is none the worse, and the save goes out once it is back.
+    line.down = true;
+    await pause(page, 1500);
+    await page.keyboard.press('F6');
+    await expect(page.locator('#toast')).toContainText('SLOT 07 NOT IN DROPBOX YET.', { timeout: 60_000 });
+    expect(quickSave()!.rev).toBe(first.rev);
+    line.down = false;
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect.poll(() => quickSave()!.rev, { timeout: 30_000 }).not.toBe(first.rev);
+
+    // Another device saves in that slot, and so does this one.
+    dropbox.put(first.path, first.data, minutesFromNow(5));
+    await page.keyboard.press('F6');
+    await expect(page.locator('#toast')).toContainText('SLOT 07 WAS SAVED ON ANOTHER DEVICE TOO.', { timeout: 60_000 });
+    await page.keyboard.press('F9');
+    await expect(page.locator('.cloud-line')).toContainText('SLOT 07: saved on another device too.');
+    await attach(`${game.title}: the menu, with a slot to choose for`);
+    await page.keyboard.press('x');
+    await page.keyboard.press('y');
+    await expect(page.getByRole('heading', { name: new RegExp(`${game.title}$`) })).toBeVisible({ timeout: 30_000 });
+    await page.goto(`#/saves/${game.id}`);
+    await expect(entry(page, 'Choose for SLOT 07')).toBeVisible();
+    await page.keyboard.press('d');
+    // Both as they are in the game's own data: the name of the place, the character, the picture.
+    await expect(entry(page, 'In Dropbox:')).toContainText(/QUICKSAVE \d\d:\d\d/i);
+    await expect(page.locator('.board canvas')).toBeVisible();
+    await attach(`${game.title}: which save to keep`);
+    await page.keyboard.press('h');
+    await expect(page.getByText('SLOT 07 keeps the save made here, and Dropbox has it now.')).toBeVisible();
+    expect(faults).toEqual([]);
+  });
+}
 
 /** Bytes that depend on where they are, so a piece put in the wrong place shows. */
 function patterned(size: number): Buffer {

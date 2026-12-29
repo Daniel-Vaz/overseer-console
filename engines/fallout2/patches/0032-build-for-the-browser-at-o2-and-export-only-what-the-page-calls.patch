@@ -1,0 +1,27 @@
+Build for the browser at -O2, and export only what the page calls
+
+Half the size to download and compile, for the same game.
+---
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 2f7bbc5..f3b30d4 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -507,8 +507,8 @@ else()
+     set( CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG} -g")
+     set( CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -g")
+ 
+-    set( CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE} -O1")
+-    set( CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -O1")
++    set( CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE} -O2")
++    set( CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -O2")
+ 
+     if(OPTION_WASM_64)
+         target_link_options( ${EXECUTABLE_NAME} PRIVATE "-sMEMORY64" )
+@@ -532,7 +532,6 @@ else()
+     target_link_options( ${EXECUTABLE_NAME} PRIVATE "-sCASE_INSENSITIVE_FS" )
+     target_link_options( ${EXECUTABLE_NAME} PRIVATE "-sMODULARIZE" )
+     target_link_options( ${EXECUTABLE_NAME} PRIVATE "-sEXPORTED_RUNTIME_METHODS=callMain,addRunDependency,removeRunDependency" )
+-    target_link_options( ${EXECUTABLE_NAME} PRIVATE "-sEXPORT_ALL" )
+     target_link_options( ${EXECUTABLE_NAME} PRIVATE "-sEXPORT_NAME=fallout2ce" )
+     target_link_options( ${EXECUTABLE_NAME} PRIVATE "-sEXIT_RUNTIME" )
+     target_link_options( ${EXECUTABLE_NAME} PRIVATE "$<$<CONFIG:DEBUG>:-g>" )

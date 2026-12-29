@@ -33,7 +33,7 @@
     <div>
       <p class="hot">HOLODISK LOADED</p>
       <p>
-        {job.plan.sourceFiles.toLocaleString('en-US')} files, {formatBytes(job.plan.totalBytes)}.
+        {job.plan.sourceFiles.toLocaleString('en-US')} {job.plan.sourceFiles === 1 ? 'file' : 'files'}, {formatBytes(job.plan.totalBytes)}.
         {#if job.plan.saves.length}Saved games found in the folder were added to the save archives.{/if}
       </p>
       {#each job.plan.notes as note (note)}

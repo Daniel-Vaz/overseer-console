@@ -66,6 +66,16 @@ describe('parseSaveHeader', () => {
     expect(header!.gameDate).toBe('05 DEC 2161');
   });
 
+  it('reads names in the letters of the game', () => {
+    const named = (character: string, language?: string) =>
+      parseSaveHeader(saveFile({ character, description: '', month: 7, day: 25, year: 2241, ticks: 0, map: 'ARTEMPLE.SAV' }), language)!.character;
+    // Narg, as the Russian Restoration Project calls him: the letters alone say they are Cyrillic.
+    expect(named('\xcd\xe0\xf0\xe3')).toBe('Нарг');
+    expect(named('Zo\xeb')).toBe('Zoë');
+    // Which Latin letters they are, only the game's language does.
+    expect(named('\xa3ukasz', 'polish')).toBe('Łukasz');
+  });
+
   it('rejects anything that is not a save', () => {
     expect(parseSaveHeader(new Uint8Array(10))).toBeNull();
     expect(parseSaveHeader(new Uint8Array(4096))).toBeNull();

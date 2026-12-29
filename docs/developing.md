@@ -36,7 +36,7 @@ The other mods the console knows are played from their real files when told wher
 
 | Variable | What to give it | Where it is had |
 | --- | --- | --- |
-| `RPU` | `rpu_v2.4.34.zip` | its GitHub releases |
+| `RPU` | `rpu_v2.4.35.zip` | its GitHub releases |
 | `SONORA` | `Fallout_Sonora_1.16.4E.zip` | its English GitHub releases |
 | `OLYMPUS` | `Olympus-2207-English.zip`, 1,872,538,033 bytes (1.1 as rebuilt on 2026-11-13) | its English GitHub releases |
 | `RESURRECTION` | `FoRes_EN_1_5.zip` | its download page, by the Webshare link |
@@ -79,13 +79,19 @@ the older copy it comes with, last in its load order, and the music over Fallout
 and none of the game's. Inventory Filter goes over Fallout 2 with `tests/sfall/gl_ovgive.int`, which gives the player
 things to sort: its buttons take the inventory's list down to weapons, to ammunition, and back. `tests/e2e/addons.spec.ts` and `tests/unit/addons.test.ts` cover add-ons on made-up files.
 
-`tests/e2e/touch.spec.ts` plays them again with fingers only, on a phone-sized screen.
+`tests/e2e/touch.spec.ts` plays them again with fingers only, on a phone-sized screen, and `tests/e2e/pad.spec.ts` with
+a controller only: one made up in the page (`plugPad` in `tests/e2e/helpers.ts`), as no browser has a way to plug one in.
+How a real one feels in the hand is for a hand to say.
+
+`tests/e2e/dropbox.spec.ts` plays them linked to the stand-in for Dropbox, and finds each save there as the game makes it.
 
 `tests/e2e/modify-games.spec.ts` changes a quick save with the save editor, loads it in the game, saves again from
 inside it, and expects back what the editor wrote; then does the same with a companion (a creature of the first map
 taken into the party, see `tests/party.ts`). `tests/unit/modify.real.test.ts` checks the editor against the
 games' own rules, items, pictures and world, and reads every map of each game to its last byte; it takes the same
-`FO1_DIR` and `FO2_DIR`, and `ETTU` as the unpacked `Fallout1in2` folder.
+`FO1_DIR` and `FO2_DIR`, and `ETTU` as the unpacked `Fallout1in2` folder. With `RPU_TRANSLATIONS`, the folder the
+Restoration Project's `rpu_v2.4.35_translations.zip` was unpacked in, it also reads Fallout 2 as a copy in each of
+nine languages would have it, with nothing in English.
 
 `VB_RAR="/path/to/F3_Demo.rar"` has `tests/e2e/vanburen.spec.ts` load the Van Buren tech demo from its archive and
 play it to Junktown; `VB_DIR` (the unpacked folder) does the same from a folder. Without either it still checks the
@@ -182,7 +188,8 @@ Install does.
 ## Deploying
 
 The workflow in [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) builds the engines and the
-site, runs the tests and publishes `dist/` to GitHub Pages on every push to `main`. In the repository settings,
+site, tests it in Chromium, Firefox and WebKit side by side, and publishes `dist/` to GitHub Pages on every push to
+`main` once all three pass. In the repository settings,
 set **Pages → Build and deployment → Source** to **GitHub Actions** once.
 
 The site is served from `/<repository name>/`; the workflow passes that to the build as

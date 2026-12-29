@@ -6,7 +6,7 @@ Yesterday). Each runs where sfall runs it,
 with its arguments and return values; their hook scripts load too.
 ---
 diff --git a/src/critter.cc b/src/critter.cc
-index 4151a3a..befe9cd 100644
+index 3dcc279..ac450f3 100644
 --- a/src/critter.cc
 +++ b/src/critter.cc
 @@ -56,6 +56,7 @@ namespace fallout {
@@ -45,7 +45,7 @@ index 4151a3a..befe9cd 100644
  
      interfaceRenderHitPoints(false);
  
-@@ -1306,6 +1317,11 @@ int sneakEventProcess(Object* obj, void* data)
+@@ -1307,6 +1318,11 @@ int sneakEventProcess(Object* obj, void* data)
          _sneak_working = true;
      }
  
@@ -58,7 +58,7 @@ index 4151a3a..befe9cd 100644
  
      return 0;
 diff --git a/src/game_mouse.cc b/src/game_mouse.cc
-index 44f41a2..2b7bb41 100644
+index 7de959d..16fb6de 100644
 --- a/src/game_mouse.cc
 +++ b/src/game_mouse.cc
 @@ -35,6 +35,7 @@
@@ -69,7 +69,7 @@ index 44f41a2..2b7bb41 100644
  #include "skill.h"
  #include "skilldex.h"
  #include "svga.h"
-@@ -831,13 +832,15 @@ void gameMouseRefresh()
+@@ -925,13 +926,15 @@ void gameMouseRefresh()
                  }
              } else if (gGameMouseMode == GAME_MOUSE_MODE_CROSSHAIR) {
                  Object* pointedObject = gameMouseGetObjectUnderCursor(OBJ_TYPE_CRITTER, false, gElevation);
@@ -88,7 +88,7 @@ index 44f41a2..2b7bb41 100644
                  if (pointedObject != nullptr) {
                      bool pointedObjectIsCritter = FrmId(pointedObject).objectType() == OBJ_TYPE_CRITTER;
  
-@@ -1154,13 +1157,15 @@ void _gmouse_handle_event(int mouseX, int mouseY, MouseButtonEvent mouseEvent)
+@@ -1237,13 +1240,15 @@ void _gmouse_handle_event(int mouseX, int mouseY, MouseButtonEvent mouseEvent)
  
          if (gGameMouseMode == GAME_MOUSE_MODE_CROSSHAIR) {
              Object* targetObj = gameMouseGetObjectUnderCursor(OBJ_TYPE_CRITTER, false, gElevation);
@@ -130,7 +130,7 @@ index a1ab087..37daf70 100644
  
      int oldAmbientIntensity = gAmbientIntensity;
 diff --git a/src/object.cc b/src/object.cc
-index 10d7ecf..e1720e6 100644
+index 8c6f22b..be5c3cc 100644
 --- a/src/object.cc
 +++ b/src/object.cc
 @@ -31,6 +31,7 @@
@@ -141,7 +141,7 @@ index 10d7ecf..e1720e6 100644
  #include "svga.h"
  #include "text_object.h"
  #include "tile.h"
-@@ -1819,6 +1820,9 @@ int objectSetLight(Object* obj, int lightDistance, int lightIntensity, Rect* rec
+@@ -1846,6 +1847,9 @@ int objectSetLight(Object* obj, int lightDistance, int lightIntensity, Rect* rec
          return -1;
      }
  
@@ -393,7 +393,7 @@ index 9a9ecef..69fe3da 100644
  void scriptHooks_ComputeDamage(Attack* attack, int numRounds, int baseDmgMult);
  void scriptHooks_BarterPrice(BarterPriceContext* ctx);
 diff --git a/src/worldmap.cc b/src/worldmap.cc
-index 001ffef..541accd 100644
+index a04fd06..cc0f656 100644
 --- a/src/worldmap.cc
 +++ b/src/worldmap.cc
 @@ -569,6 +569,7 @@ static bool wmWorldPosInvalid(int x, int y);
@@ -446,7 +446,7 @@ index 001ffef..541accd 100644
  
                  if (wmGenData.carFuel <= 0) {
                      wmGenData.walkDestinationX = 0;
-@@ -7068,7 +7070,8 @@ static int wmTownMapExit()
+@@ -7074,7 +7076,8 @@ static int wmTownMapExit()
  }
  
  // 0x4C4DA4 wmCarUseGas
@@ -456,7 +456,7 @@ index 001ffef..541accd 100644
  {
      if (gameGetGlobalVar(GVAR_NEW_RENO_SUPER_CAR) != 0) {
          amount -= amount * 90 / 100;
-@@ -7082,7 +7085,12 @@ int wmCarUseGas(int amount)
+@@ -7088,7 +7091,12 @@ int wmCarUseGas(int amount)
          amount /= 2;
      }
  

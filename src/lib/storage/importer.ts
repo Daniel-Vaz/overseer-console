@@ -6,9 +6,11 @@
  * keeps what the engine reads and leaves the rest.
  */
 import { registerAddon } from '../addons';
+import { indexDat } from '../dat';
 import { GAMES, gameDef, gameForDatFormat, isBaseGame, registerMod, type BaseGameId, type DatFormat, type GameId } from '../games';
 import { Ini } from '../ini';
 import { KNOWN_MODS, isKnownMod } from '../mods/catalog';
+import { languageIn } from '../words';
 import { ZipError, looksLikeZip, readZip } from '../zip';
 import { isAddonShaped, planAddon } from './addons';
 import { findEttu, planEttu } from './ettu';
@@ -296,6 +298,11 @@ export async function planImport(sources: SourceFile[], preferred?: GameId | 'mo
   }
   let language: string | undefined;
   if (installConfig) language = Ini.parse(installConfig).get('system', 'language');
+  if (!language) {
+    // Picked without its settings file: the engine has to be told which folder the words are in.
+    const master = entries.find((entry) => pathKey(entry.path) === 'master.dat')!;
+    language = languageIn((await indexDat(master.file, chosen.format).catch(() => new Map<string, unknown>())).keys());
+  }
 
   // Largest first is slightly friendlier to the progress bar.
   entries.sort((a, b) => b.file.size - a.file.size);
@@ -341,6 +348,7 @@ export async function runImport(plan: ImportPlan, onProgress?: (p: ImportProgres
       files,
       dirs: plan.dirs,
       installConfig: plan.installConfig,
+      language: plan.language,
       mod: plan.mod,
     }),
     onProgress,

@@ -45,6 +45,8 @@ export interface Manifest {
   dirs: string[];
   /** The install's own settings file, kept as a reference for first launch. */
   installConfig?: string;
+  /** The language its words are in ("german"), as its settings file says, or as its archive was found to hold. */
+  language?: string;
   /** Set for a mod: what it is, and how its files meet those of the game it is played on. */
   mod?: ModInstall;
   /** Set for an add-on: what it is, and what it adds to the load order. */

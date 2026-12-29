@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { messages, placeName, readPlaces, whereabouts } from '../../src/lib/gamefacts';
+import { placeName, readPlaces, whereabouts } from '../../src/lib/gamefacts';
+import { messages } from '../../src/lib/words';
 import { ascii } from '../archives';
 
 // The three files as the engine of Fallout 2 reads them, a few lines of each. Laid out like the real ones:
@@ -60,32 +61,25 @@ const AREAS = ascii(
   ].join('\r\n'),
 );
 
-const NAMES = ascii(
-  [
-    '# Messages for maps',
-    '{200}{}{Desert}',
-    '{201}{}{}',
-    '{203}{}{Temple of Trials}',
-    '{206}{}{Business Area (West)}',
-    '{207}{}{Basement}',
-    '{209}{}{}',
-    '{1500}{}{Arroyo}',
-    '{1501}{}{The Den}',
-    '{1502}{}{Elsewhere}',
-    '',
-  ].join('\r\n'),
+const NAMES = messages(
+  ascii(
+    [
+      '# Messages for maps',
+      '{200}{}{Desert}',
+      '{201}{}{}',
+      '{203}{}{Temple of Trials}',
+      '{206}{}{Business Area (West)}',
+      '{207}{}{Basement}',
+      '{209}{}{}',
+      '{1500}{}{Arroyo}',
+      '{1501}{}{The Den}',
+      '{1502}{}{Elsewhere}',
+      '',
+    ].join('\r\n'),
+  ),
 );
 
 describe('the names of places', () => {
-  it('reads every message of a file by its number', () => {
-    const found = messages(ascii('{100}{}{Desert}\r\n# a comment\r\n{116}{snd}{Shady\r\nSands}\r\n{200}{}{}'));
-    expect([...found]).toEqual([
-      [100, 'Desert'],
-      [116, 'Shady Sands'],
-      [200, ''],
-    ]);
-  });
-
   it('names a place as the engine of Fallout 2 does: the area a map is entered by, then the level', () => {
     const places = readPlaces('fo2', { names: NAMES, maps: MAPS, areas: AREAS });
     // Four maps: the list ends at the first number that is missing.
@@ -121,7 +115,7 @@ describe('the names of places', () => {
   });
 
   it('names a place as the engine of Fallout does, which knows its maps by heart', () => {
-    const names = ascii(['{100}{}{Desert}', '{500}{}{Vault 13}', '{506}{}{Hub}', '{218}{}{Entrance}', '{219}{}{Living Quarters}', '{314}{}{Downtown}'].join('\r\n'));
+    const names = messages(ascii(['{100}{}{Desert}', '{500}{}{Vault 13}', '{506}{}{Hub}', '{218}{}{Entrance}', '{219}{}{Living Quarters}', '{314}{}{Downtown}'].join('\r\n')));
     const places = readPlaces('fo1', { names });
     // Sixty-six maps, three levels each.
     expect(places.areas).toHaveLength(66);

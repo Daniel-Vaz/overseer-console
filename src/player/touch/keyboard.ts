@@ -8,6 +8,8 @@
  * The games work out letters from key positions themselves, so sending a key
  * with Shift held is all it takes to type a capital.
  */
+import type { PadWay } from '../../lib/pad';
+import { stepFrom } from '../pick';
 
 interface Key {
   /** What the key shows, or what it is called when it shows a picture. */
@@ -95,9 +97,16 @@ export function keyName(code: string): string | undefined {
   return key.label.toUpperCase();
 }
 
+/** Where a controller starts on the keyboard: in the middle, near everything. */
+const FIRST_MARKED = 'KeyG';
+/** Stands for the finger, where a controller presses a key. */
+const BY_PAD = -1;
+
 export class Keyboard {
   private layer = 0;
   private shift = false;
+  /** The key a controller would press, by its code. Null while no controller is on the keyboard. */
+  private marked: string | null = null;
   private readonly held = new Map<number, { key: Key; shifted: boolean; button: HTMLButtonElement }>();
   /** Called when the panel opens or closes, so the picture can make room. */
   onToggle: (open: boolean) => void = () => {};
@@ -119,7 +128,10 @@ export class Keyboard {
 
   show(open: boolean): void {
     if (open === this.open) return;
-    if (!open) this.releaseAll();
+    if (!open) {
+      this.releaseAll();
+      this.unmark();
+    }
     this.panel.hidden = !open;
     this.onToggle(open);
   }
@@ -138,6 +150,41 @@ export class Keyboard {
 
   releaseAll(): void {
     for (const [pointer] of this.held) this.release(pointer);
+  }
+
+  /** A controller's place on the keyboard: shown, and moved one way when there is one. */
+  mark(way?: PadWay): void {
+    const now = this.markedButton();
+    if (!now) this.marked = FIRST_MARKED;
+    else if (way) this.marked = stepFrom(now, this.panel.querySelectorAll('button'), way)?.dataset.code ?? this.marked;
+    this.showMark();
+  }
+
+  /** No controller is on the keyboard any more. */
+  unmark(): void {
+    this.marked = null;
+    this.showMark();
+  }
+
+  /** A controller presses the key it is on, or the one with this code. Returns what lets go of it. */
+  hold(code?: string): () => void {
+    if (code === undefined && !this.markedButton()) {
+      // Not on the keyboard yet: it shows where it is, and types nothing the player has not seen.
+      this.mark();
+      return () => {};
+    }
+    const hit = this.keyOf(this.panel.querySelector(`button[data-code="${code ?? this.marked}"]`));
+    this.release(BY_PAD);
+    if (hit) this.press(BY_PAD, hit);
+    return () => this.release(BY_PAD);
+  }
+
+  private markedButton(): HTMLButtonElement | null {
+    return this.marked === null ? null : this.panel.querySelector(`button[data-code="${this.marked}"]`);
+  }
+
+  private showMark(): void {
+    for (const button of this.panel.querySelectorAll('button')) button.classList.toggle('picked', button.dataset.code === this.marked);
   }
 
   private render(): void {
@@ -166,6 +213,8 @@ export class Keyboard {
         return line;
       }),
     );
+    // Made afresh: a controller is still where it was, or where it starts if this layer has no such key.
+    if (this.marked !== null) this.mark();
   }
 
   private keyOf(target: EventTarget | null): { key: Key; button: HTMLButtonElement } | null {
@@ -178,18 +227,22 @@ export class Keyboard {
   private down(event: PointerEvent): void {
     event.preventDefault();
     const hit = this.keyOf(event.target);
-    if (!hit) return;
-    const { key, button } = hit;
+    // A finger sliding off a key must still release it.
+    if (hit && this.press(event.pointerId, hit)) hit.button.setPointerCapture?.(event.pointerId);
+  }
+
+  /** Presses a key with a finger, or a controller. True when the game now has it held. */
+  private press(pointer: number, { key, button }: { key: Key; button: HTMLButtonElement }): boolean {
     if (key.code === '@shift') {
       this.shift = !this.shift;
       this.render();
-      return;
+      return false;
     }
     if (key.code === '@layer') {
       this.releaseAll();
       this.layer = 1 - this.layer;
       this.render();
-      return;
+      return false;
     }
     if (this.picking) {
       if (this.shift) {
@@ -197,15 +250,14 @@ export class Keyboard {
         this.render();
       }
       this.picking(key.code);
-      return;
+      return false;
     }
-    // A finger sliding off a key must still release it.
-    button.setPointerCapture?.(event.pointerId);
     button.classList.add('down');
     const shifted = this.shift;
     if (shifted) sendKey('keydown', SHIFT_KEY, true);
     sendKey('keydown', key, shifted);
-    this.held.set(event.pointerId, { key, shifted, button });
+    this.held.set(pointer, { key, shifted, button });
+    return true;
   }
 
   private up(event: PointerEvent): void {

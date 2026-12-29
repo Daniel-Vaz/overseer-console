@@ -248,7 +248,7 @@
               label: 'Continue',
               state: `SLOT ${String(resume.slot).padStart(2, '0')}, ${ago(resume.savedAt)}`,
               note: `Straight into your latest save: "${resume.description || 'no description'}", ${resume.character}${resume.level ? ` (level ${resume.level})` : ''}, ${whereabouts(sys.places[game], resume)}, ${resume.gameDate}.`,
-              action: () => void launchGame(game, resume.slot),
+              action: () => void launchGame(game, { slot: resume.slot, latest: true }),
             },
           ]
         : []),
