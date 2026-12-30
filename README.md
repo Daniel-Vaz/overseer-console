@@ -202,3 +202,10 @@ copies; every build ships its licence and third-party notices next to the binary
 stay free of charge and non-commercial.
 
 Also built on SDL, Emscripten, zlib, fflate, Svelte and the VT323 typeface by Peter Hull.
+
+## Licence
+
+The console's own code and documentation are under the [MIT License](LICENSE). The patches to the engines, and the
+rule tables made from the Fallout engines' source, stay under the engines' licences: for the two Fallout engines, that
+means free, non-commercial use only. The logo, the icons and the other pictures are not covered. The
+[licence file](LICENSE) lists what falls under which.
